@@ -1,8 +1,6 @@
 // Format-aware compression using real libraries (all run in the browser).
-import type { ZipOptions, Zippable } from "fflate";
-import UPNG from "upng-js";
-import { minifyMarkup } from "@/lib/markup";
-import { sfntToWoff } from "@/lib/fontWoff";
+import type { sfntToWoff } from "@/lib/fontWoff";
+import { runFormatTask } from "@/lib/formatWorkerClient";
 
 export type Kind =
   | "image"
@@ -130,8 +128,14 @@ async function image(f: Item, o: Opts, keepOriginalFormat = false): Promise<Out>
   let data: Uint8Array, mime: string, e: string, note: string;
   if (targetFmt === "png") {
     const px = ctx.getImageData(0, 0, w, h);
-    const png = UPNG.encode([px.data.buffer as ArrayBuffer], w, h, o.colors >= 256 ? 0 : o.colors);
-    data = new Uint8Array(png); mime = "image/png"; e = "png";
+    data = (await runFormatTask({
+      kind: "upng",
+      rgba: px.data.buffer as ArrayBuffer,
+      width: w,
+      height: h,
+      colors: o.colors,
+    })) as Uint8Array;
+    mime = "image/png"; e = "png";
     note = o.colors >= 256 ? "Lossless PNG re-encode." : `Palette reduced to ${o.colors} colours with upng-js.`;
   } else {
     mime = targetFmt === "jpeg" ? "image/jpeg" : "image/webp"; e = targetFmt === "jpeg" ? "jpg" : "webp";
@@ -164,7 +168,13 @@ async function ico(f: Item, o: Opts): Promise<Out> {
   bmp.close();
 
   const px = ctx.getImageData(0, 0, w, h);
-  const png = new Uint8Array(UPNG.encode([px.data.buffer as ArrayBuffer], w, h, o.colors >= 256 ? 0 : o.colors));
+  const png = (await runFormatTask({
+    kind: "upng",
+    rgba: px.data.buffer as ArrayBuffer,
+    width: w,
+    height: h,
+    colors: o.colors,
+  })) as Uint8Array;
 
   const out = new Uint8Array(22 + png.length);
   const dv = new DataView(out.buffer);
@@ -194,7 +204,11 @@ async function ico(f: Item, o: Opts): Promise<Out> {
 }
 
 async function font(f: Item, o: Opts): Promise<Out> {
-  const { woff, tables, compressedTables } = sfntToWoff(f.bytes, o.level);
+  const { woff, tables, compressedTables } = (await runFormatTask({
+    kind: "font",
+    bytes: f.bytes,
+    level: o.level,
+  })) as ReturnType<typeof sfntToWoff>;
   return {
     data: woff,
     ext: "woff",
@@ -258,25 +272,20 @@ async function pdf(f: Item, o: Opts): Promise<Out> {
 }
 
 async function code(kind: Kind, f: Item): Promise<Out> {
-  const src = text(f.bytes); let out = src, mime = "text/plain", e = ext(f.name), note = "";
-  if (kind === "js") {
-    const { minify } = await import("terser");
-    const r = await minify(src, { compress: true, mangle: true });
-    out = r.code ?? src; mime = "text/javascript"; note = "Minified and mangled with terser.";
-  } else if (kind === "css") {
-    const csso = await import("csso");
-    out = csso.minify(src).css; mime = "text/css"; note = "Restructured and minified with csso.";
-  } else if (kind === "json") {
-    out = JSON.stringify(JSON.parse(src)); mime = "application/json"; note = "Whitespace removed. Values untouched.";
-  } else if (kind === "svg") {
-    const { optimize } = await import("svgo/browser");
-    out = optimize(src, { multipass: true }).data; mime = "image/svg+xml"; note = "Optimised with svgo.";
+  const src = text(f.bytes); let mime = "text/plain"; const e = ext(f.name); let note = "";
+  const subkind = kind === "js" || kind === "css" || kind === "json" || kind === "svg" ? kind : "markup";
+  if (subkind === "js") {
+    mime = "text/javascript"; note = "Minified and mangled with terser.";
+  } else if (subkind === "css") {
+    mime = "text/css"; note = "Restructured and minified with csso.";
+  } else if (subkind === "json") {
+    mime = "application/json"; note = "Whitespace removed. Values untouched.";
+  } else if (subkind === "svg") {
+    mime = "image/svg+xml"; note = "Optimised with svgo.";
   } else {
-    out = minifyMarkup(src);
-    mime = "text/html";
-    note = "Comments and extra whitespace removed safely (pre, code, textarea, script, style, and CDATA preserved).";
+    mime = "text/html"; note = "Comments and extra whitespace removed safely (pre, code, textarea, script, style, and CDATA preserved).";
   }
-  const data = bytes(out);
+  const data = (await runFormatTask({ kind: "code", subkind, source: src })) as Uint8Array;
   return { data, ext: e, mime, note, previewUrl: kind === "svg" ? url(data, mime) : undefined, origUrl: kind === "svg" ? url(f.bytes, mime) : undefined };
 }
 
@@ -285,7 +294,6 @@ async function audio(f: Item, o: Opts): Promise<Out> {
   const ctx = new AC();
   const buf = await ctx.decodeAudioData(f.bytes.slice().buffer as ArrayBuffer);
   ctx.close();
-  const { Mp3Encoder } = await import("@breezystack/lamejs");
   const ch = Math.min(buf.numberOfChannels, 2);
   const pcm = (i: number) => {
     const x = buf.getChannelData(i), out = new Int16Array(x.length);
@@ -293,14 +301,14 @@ async function audio(f: Item, o: Opts): Promise<Out> {
     return out;
   };
   const L = pcm(0), R = ch > 1 ? pcm(1) : undefined;
-  const enc = new Mp3Encoder(ch, buf.sampleRate, o.bitrate);
-  const parts: Uint8Array[] = []; let len = 0;
-  const add = (c: Uint8Array) => { if (c.length) { parts.push(new Uint8Array(c)); len += c.length; } };
-  for (let i = 0; i < L.length; i += 1152)
-    add(R ? enc.encodeBuffer(L.subarray(i, i + 1152), R.subarray(i, i + 1152)) : enc.encodeBuffer(L.subarray(i, i + 1152)));
-  add(enc.flush());
-  const data = new Uint8Array(len); let p = 0;
-  for (const c of parts) { data.set(c, p); p += c.length; }
+  const data = (await runFormatTask({
+    kind: "mp3",
+    left: L,
+    right: R,
+    sampleRate: buf.sampleRate,
+    channels: ch,
+    bitrate: o.bitrate,
+  })) as Uint8Array;
   const origMime = ext(f.name) === "wav" ? "audio/wav" : "audio/mpeg";
   return {
     data,
@@ -342,8 +350,8 @@ async function tryOptimizeEntry(name: string, raw: Uint8Array, o: Opts, keepExt:
 }
 
 async function zip(files: Item[], o: Opts): Promise<Out> {
-  const { zipSync } = await import("fflate");
-  const obj: Zippable = Object.create(null);
+  const entries: { name: string; bytes: Uint8Array }[] = [];
+  const seen = new Set<string>();
   let optimizedCount = 0;
 
   for (let index = 0; index < files.length; index++) {
@@ -357,11 +365,12 @@ async function zip(files: Item[], o: Opts): Promise<Out> {
     const suffix = dot > 0 ? name.slice(dot) : "";
     let uniqueName = name;
     let duplicate = 2;
-    while (Object.hasOwn(obj, uniqueName)) uniqueName = `${stem} (${duplicate++})${suffix}`;
-    obj[uniqueName] = opt.bytes;
+    while (seen.has(uniqueName)) uniqueName = `${stem} (${duplicate++})${suffix}`;
+    seen.add(uniqueName);
+    entries.push({ name: uniqueName, bytes: opt.bytes });
   }
 
-  const data = zipSync(obj, { level: o.level as ZipOptions["level"] });
+  const data = (await runFormatTask({ kind: "zip", entries, level: o.level })) as Uint8Array;
   const optNote = o.optimizeEntries
     ? ` (${optimizedCount} of ${files.length} pre-optimized before zipping)`
     : "";
@@ -374,32 +383,31 @@ async function zip(files: Item[], o: Opts): Promise<Out> {
 }
 
 async function container(f: Item, o: Opts): Promise<Out> {
-  const { unzipSync, zipSync } = await import("fflate");
-  const entries = unzipSync(f.bytes);
-  const names = Object.keys(entries);
-  const out: Zippable = Object.create(null);
+  const { unzipSync } = await import("fflate");
+  const rawEntries = unzipSync(f.bytes);
+  const names = Object.keys(rawEntries);
+  const entries: { name: string; bytes: Uint8Array; level?: number }[] = [];
   const fileExt = ext(f.name) || "zip";
   let optimizedCount = 0;
   let fileCount = 0;
 
   for (const entryName of names) {
-    const entryBytes = entries[entryName];
+    const entryBytes = rawEntries[entryName];
     if (entryName.endsWith("/") && entryBytes.length === 0) {
-      out[entryName] = entryBytes;
+      entries.push({ name: entryName, bytes: entryBytes });
       continue;
     }
     fileCount++;
-    // EPUB/ODT spec requires mimetype to be stored uncompressed first
     if (entryName === "mimetype" && (fileExt === "epub" || fileExt === "odt")) {
-      out[entryName] = [entryBytes, { level: 0 }];
+      entries.push({ name: entryName, bytes: entryBytes, level: 0 });
       continue;
     }
     const opt = await tryOptimizeEntry(entryName, entryBytes, o, true);
     if (opt.changed) optimizedCount++;
-    out[entryName] = opt.bytes;
+    entries.push({ name: entryName, bytes: opt.bytes });
   }
 
-  const data = zipSync(out, { level: o.level as ZipOptions["level"] });
+  const data = (await runFormatTask({ kind: "zip", entries, level: o.level })) as Uint8Array;
   return {
     data,
     ext: fileExt,
@@ -418,9 +426,9 @@ export async function inspectZipArchive(raw: Uint8Array): Promise<ZipEntryInfo[]
 }
 
 async function compressTextFile(f: Item, o: Opts): Promise<Out> {
-  const { gzipSync } = await import("fflate");
+  const data = (await runFormatTask({ kind: "gzip", bytes: f.bytes, level: o.level })) as Uint8Array;
   return {
-    data: gzipSync(f.bytes, { level: o.level as ZipOptions["level"] }),
+    data,
     ext: "gz",
     mime: "application/gzip",
     note: `GZIP compressed with Deflate level ${o.level}.`,

@@ -14,6 +14,7 @@ import ByteInspector from "@/components/ByteInspector";
 import DecompressInspector, { isInspectableArchive } from "@/components/DecompressInspector";
 import ReportExporter from "@/components/ReportExporter";
 import DeflateSweepChart from "@/components/DeflateSweepChart";
+import StreamCompressor, { STREAM_MAX } from "@/components/StreamCompressor";
 
 const MAX = 25 * 1024 * 1024;
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -35,6 +36,7 @@ export default function Home() {
   const [text, setText] = useState("");
   const [drag, setDrag] = useState(false);
   const [multi, setMulti] = useState<Item[] | null>(null);
+  const [streamFile, setStreamFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState("");
   const [inspectFile, setInspectFile] = useState<{ name: string; bytes: Uint8Array; seq: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -56,6 +58,7 @@ export default function Home() {
     abortRef.current = controller;
 
     setUploadError("");
+    setStreamFile(null);
     setBusy(true);
     setProgress({ stage: "Starting worker", pct: 2 });
     setError("");
@@ -90,8 +93,23 @@ export default function Home() {
   const onFiles = async (list?: FileList | null) => {
     const files = Array.from(list ?? []);
     if (!files.length) return;
-    if (files.reduce((n, f) => n + f.size, 0) > MAX) { setUploadError("Files are limited to 25 MB total."); return; }
+    const totalSize = files.reduce((n, f) => n + f.size, 0);
+    if (files.length === 1 && files[0].size > MAX) {
+      if (files[0].size > STREAM_MAX) {
+        setUploadError("Files are limited to 500 MB in streaming mode.");
+        return;
+      }
+      setUploadError("");
+      setError("");
+      setData(null);
+      setMulti(null);
+      setStreamFile(files[0]);
+      document.getElementById("results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    if (totalSize > MAX) { setUploadError("Batch multi-file uploads are limited to 25 MB total."); return; }
     setUploadError("");
+    setStreamFile(null);
     if (files.length === 1) {
       const bytes = new Uint8Array(await files[0].arrayBuffer());
       const name = files[0].name;
@@ -149,7 +167,7 @@ export default function Home() {
           <input ref={input} type="file" multiple hidden onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" aria-hidden><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></svg>
           <strong>Drop or browse</strong>
-          <span>Up to 25 MB · single, batch, or compressed</span>
+          <span>Up to 25 MB (or up to 500 MB streaming)</span>
         </label>
         {uploadError && <p className="error" role="alert">{uploadError}</p>}
       </section>
@@ -195,6 +213,8 @@ export default function Home() {
             <div className="bar"><i style={{ width: `${progress.pct}%` }} /></div>
           </div>
         )}
+
+        {streamFile && <StreamCompressor file={streamFile} onClear={() => setStreamFile(null)} />}
 
         {multi && <FormatLab key={multi.map((f) => `${f.name}:${f.bytes.length}`).join("|")} files={multi} />}
 
