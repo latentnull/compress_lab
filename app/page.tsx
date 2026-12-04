@@ -58,6 +58,33 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, liveText]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      const typing = !!target.closest("textarea,input,select");
+      if (typing) return;
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === "o" || e.key === "O") {
+          e.preventDefault();
+          input.current?.click();
+        }
+        return;
+      }
+      if (e.key === "Escape") {
+        if (busy) { cancelJob(); }
+        else { setData(null); setMulti(null); setStreamFile(null); setError(""); }
+        return;
+      }
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= SAMPLES.length) {
+        const s = SAMPLES[n - 1];
+        void process(s.make(), s.name);
+      }
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [busy]);
+
   const formatFiles = useMemo(
     () => (data ? [{ name: data.name, bytes: data.bytes }] : []),
     [data],
