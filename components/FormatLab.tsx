@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtBytes } from "@/lib/analyze";
 import { FormatResult, Item, KINDS, Kind, Opts, compressFormat, defaultOpts, kindOf } from "@/lib/formats";
 import ImageCompareSlider from "@/components/ImageCompareSlider";
+import { toast } from "@/components/Toast";
 
 interface Preset {
   name: string;
@@ -67,12 +68,14 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
     setCustomPresets(next);
     setPresetName("");
     try { localStorage.setItem(PRESET_KEY, JSON.stringify(next)); } catch {}
+    toast("success", `Preset "${clean}" saved`);
   };
 
   const deletePreset = (name: string) => {
     const next = customPresets.filter((p) => p.name !== name);
     setCustomPresets(next);
     try { localStorage.setItem(PRESET_KEY, JSON.stringify(next)); } catch {}
+    toast("success", `Preset "${name}" deleted`);
   };
 
   const run = useCallback(async (options: Opts = o) => {

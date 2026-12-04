@@ -17,6 +17,7 @@ import DecompressInspector, { isInspectableArchive } from "@/components/Decompre
 import ReportExporter from "@/components/ReportExporter";
 import DeflateSweepChart from "@/components/DeflateSweepChart";
 import StreamCompressor, { STREAM_MAX } from "@/components/StreamCompressor";
+import { toast } from "@/components/Toast";
 
 const MAX = 25 * 1024 * 1024;
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -171,6 +172,7 @@ export default function Home() {
     const a = document.createElement("a");
     a.href = url; a.download = `${data!.name}.${r.ext}`; a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("success", `Downloaded ${data!.name}.${r.ext}`);
   };
 
   const best = data ? data.results.reduce((a, b) => (b.data.length < a.data.length ? b : a)) : null;

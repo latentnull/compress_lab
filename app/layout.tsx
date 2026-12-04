@@ -5,6 +5,7 @@ import CursorField from "@/components/CursorField";
 import Loader from "@/components/Loader";
 import Dock from "@/components/Dock";
 import ServiceWorkerReg from "@/components/ServiceWorkerReg";
+import Toast from "@/components/Toast";
 
 const anton = Anton({ weight: "400", subsets: ["latin"], variable: "--font-anton", display: "swap" });
 const inter = Inter({ weight: ["400", "500", "600"], subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Loader />
         <Dock />
         <div className="frame">{children}</div>
+        <Toast />
         <CursorField />
       </body>
     </html>
