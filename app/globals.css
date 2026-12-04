@@ -450,3 +450,15 @@ code { font-family: var(--mono); font-size: 0.9em; }
 @media (prefers-reduced-motion: reduce) {
   .glitch:hover, .live::before { animation: none; } .loader { display: none; } html { scroll-behavior: auto; }
 }
+
+@media print {
+  .dock-wrap, .loader, .CursorField, .arrow, .field, .tree-controls, .worker-progress, .toast, .format-workspace .preset-bar, .format-file-drop, button, .chip, .pill { display: none !important; }
+  body { background: #fff !important; color: #000 !important; }
+  .wrap { border-bottom: 0; }
+  .panel, .summary, .fresult, .scroll { border: 0; background: #fff !important; }
+  .sec-head, .methods, .foot { display: none; }
+  a[href^="#"] { display: none; }
+  .hex-bytes, .hex-ascii, .hex-bits { color: #000; }
+  .t-edge, .t-node, .t-leaf { stroke: #000 !important; }
+  .t-bit0 { fill: #000 !important; } .t-bit1 { fill: #000 !important; }
+}
