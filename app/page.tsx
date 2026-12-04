@@ -387,6 +387,23 @@ export default function Home() {
             <CompareTwoFiles key={`${data.name}:${data.size}`} primary={data} />
           </>
         )}
+        {!data && !streamFile && !multi && !busy && !error && (
+          <div className="empty-state" role="status" aria-label="Empty state">
+            <div className="empty-body">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <h2>Drop a file or try a sample</h2>
+              <p>Compression runs entirely in your browser — nothing is uploaded.</p>
+              <div className="empty-actions">
+                <button className="pill dark" onClick={() => input.current?.click()}>Choose a file</button>
+                <button className="pill light" onClick={() => { void process(enc("ABRACADABRA"), "abracadabra.txt"); }}>Try ABRACADABRA</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       <FormatCatalog />

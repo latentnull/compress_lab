@@ -401,6 +401,14 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .skeleton-line.skeleton-title { height: 1.35rem; width: 30%; }
 @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
 
+/* empty state */
+.empty-state { display: flex; align-items: center; justify-content: center; padding: clamp(4rem, 10vw, 8rem) var(--pad); }
+.empty-body { text-align: center; max-width: 34rem; }
+.empty-body svg { width: 4rem; height: 4rem; color: var(--mut); margin-bottom: 1.2rem; display: block; margin-left: auto; margin-right: auto; }
+.empty-body h2 { font-size: clamp(1.8rem, 3vw, 3rem); margin-bottom: 0.6rem; }
+.empty-body p { color: var(--mut); font-size: clamp(0.95rem, 1.2vw, 1.1rem); margin-bottom: 1.6rem; line-height: 1.6; }
+.empty-actions { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+
 /* ───────────────────────── responsive ───────────────────────── */
 @media (max-width: 1100px) {
   .hero { min-height: 70svh; }
