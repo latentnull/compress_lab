@@ -34,6 +34,7 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
   const [presetName, setPresetName] = useState("");
   const [activeAudio, setActiveAudio] = useState<"orig" | "comp">("comp");
   const [presetOpen, setPresetOpen] = useState(true);
+  const [flash, setFlash] = useState(false);
   const requestId = useRef(0);
   const lastSize = useRef<number | null>(null);
 
@@ -46,6 +47,13 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
       }
     } catch {}
   }, []);
+
+  useEffect(() => {
+    if (!res) return;
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 600);
+    return () => clearTimeout(t);
+  }, [res]);
 
   const set = (p: Partial<Opts>) => {
     requestId.current += 1;
@@ -261,7 +269,7 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
       {err && <p className="error" role="alert">{err}</p>}
       {res && (
         <div className="fresult">
-          <div className={busy ? "summary skeleton-panel" : "summary"}>
+          <div className={`summary${busy ? " skeleton-panel" : ""}${flash ? " updated" : ""}`}>
             {busy ? (
               <>
                 <div className="skeleton-line skeleton-title" />
