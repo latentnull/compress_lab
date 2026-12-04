@@ -2,9 +2,9 @@
 :root {
   --bg: #ffffff; --bg2: #f4f6fb; --ink: #09090b; --mut: #5c6275; --line: #d8dce8;
   --blue: #1b4dff; --blue-soft: #e9eeff; --on-blue: #ffffff; --warn: #d6342c;
-  --head: "Anton", "Impact", "Arial Narrow Bold", "Haettenschweiler", sans-serif;
-  --body: "Inter", "Segoe UI", system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --head: var(--font-anton), "Anton", "Impact", "Arial Narrow Bold", "Haettenschweiler", sans-serif;
+  --body: var(--font-inter), "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: var(--font-jb-mono), "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
   --dock-h: 3.6rem;
   --pad: clamp(1rem, 2.2vw, 3rem);
   color-scheme: light;
