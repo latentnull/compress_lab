@@ -1,4 +1,4 @@
-import { executeFormatTask, FormatTask, FormatTaskOutput } from "@/lib/format.worker";
+import { executeFormatTask, FormatTask, FormatTaskOutput } from "@/lib/formatTasks";
 
 export function runFormatTask(task: FormatTask): Promise<FormatTaskOutput> {
   if (typeof Worker === "undefined") {

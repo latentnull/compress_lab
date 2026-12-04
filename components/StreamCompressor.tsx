@@ -49,7 +49,9 @@ export default function StreamCompressor({
 
       if (hasNative) {
         const codec = isGz ? new DecompressionStream("gzip") : new CompressionStream(algo);
-        const piped = file.stream().pipeThrough(meter, { signal: controller.signal }).pipeThrough(codec as TransformStream<Uint8Array, Uint8Array>);
+        const piped = file.stream()
+          .pipeThrough(meter, { signal: controller.signal })
+          .pipeThrough(codec as unknown as TransformStream<Uint8Array, Uint8Array>);
         const chunks: Uint8Array[] = [];
         const reader = piped.getReader();
         for (;;) {
