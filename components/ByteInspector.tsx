@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { AlgoResult, symLabel } from "@/lib/compress";
+import { AlgoResult, buildCodes, buildTree, symLabel } from "@/lib/compress";
 import { fmtBytes } from "@/lib/analyze";
 
 const PAGE = 256;
@@ -19,6 +19,9 @@ export default function ByteInspector({
   const [viewMode, setViewMode] = useState<"hex" | "bits">("hex");
   const [page, setPage] = useState(0);
   const [hoverByte, setHoverByte] = useState<number | null>(null);
+  const [selectedByte, setSelectedByte] = useState<number | null>(null);
+
+  const codes = useMemo(() => buildCodes(buildTree(freq)), [freq]);
 
   const maxFreq = useMemo(() => {
     let m = 1;
@@ -87,17 +90,24 @@ export default function ByteInspector({
                 ? `Byte 0x${hoverByte.toString(16).toUpperCase().padStart(2, "0")} (${symLabel(hoverByte)}): ${freq[hoverByte]} (${((freq[hoverByte] / Math.max(1, bytes.length)) * 100).toFixed(2)}%)`
                 : "Hover any bar for exact byte count"}
             </span>
+            {selectedByte !== null && (
+              <span className="lbl">
+                Selected 0x{selectedByte.toString(16).toUpperCase().padStart(2, "0")} ({symLabel(selectedByte)}) · code {codes[selectedByte] || "—"} · click bar again to clear
+              </span>
+            )}
           </div>
           <div className="hist-bars" role="img" aria-label="256-byte frequency histogram">
             {Array.from({ length: 256 }, (_, b) => {
               const c = freq[b];
               const hPct = c ? Math.max(2, (c / maxFreq) * 100) : 0;
+              const isSelected = selectedByte === b;
               return (
                 <div
                   key={b}
-                  className={"hist-col" + (hoverByte === b ? " on" : "")}
+                  className={"hist-col" + (hoverByte === b ? " on" : "") + (isSelected ? " selected" : "")}
                   onMouseEnter={() => setHoverByte(b)}
                   onMouseLeave={() => setHoverByte(null)}
+                  onClick={() => setSelectedByte((cur) => (cur === b ? null : b))}
                 >
                   <i style={{ height: `${hPct}%` }} />
                 </div>
@@ -160,15 +170,48 @@ export default function ByteInspector({
                 {viewMode === "hex" ? (
                   <>
                     <span className="hex-bytes">
-                      {Array.from(row.chunk, (b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" ")}
+                      {Array.from(row.chunk, (b, i) => (
+                        <>
+                          <span
+                            key={i}
+                            className={"hex-cell" + (selectedByte === b ? " selected" : "")}
+                            title={symLabel(b)}
+                          >
+                            {b.toString(16).toUpperCase().padStart(2, "0")}
+                          </span>
+                          {i < row.chunk.length - 1 && " "}
+                        </>
+                      ))}
                     </span>
                     <span className="hex-ascii">
-                      {Array.from(row.chunk, (b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : "·")).join("")}
+                      {Array.from(row.chunk, (b, i) => (
+                        <>
+                          <span
+                            key={i}
+                            className={"hex-cell" + (selectedByte === b ? " selected" : "")}
+                            title={symLabel(b)}
+                          >
+                            {b >= 32 && b < 127 ? String.fromCharCode(b) : "·"}
+                          </span>
+                          {i < row.chunk.length - 1 && " "}
+                        </>
+                      ))}
                     </span>
                   </>
                 ) : (
                   <span className="hex-bits">
-                    {Array.from(row.chunk, (b) => b.toString(2).padStart(8, "0")).join(" ")}
+                    {Array.from(row.chunk, (b, i) => (
+                      <>
+                        <span
+                          key={i}
+                          className={"hex-cell" + (selectedByte === b ? " selected" : "")}
+                          title={symLabel(b)}
+                        >
+                          {b.toString(2).padStart(8, "0")}
+                        </span>
+                        {i < row.chunk.length - 1 && " "}
+                      </>
+                    ))}
                   </span>
                 )}
               </div>
