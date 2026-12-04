@@ -163,6 +163,7 @@ tr.best .bar i { background: var(--blue); }
 .chip { font: 500 0.66rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 0.45rem 0.8rem; border-radius: 0; transition: 0.15s; }
 .chip:hover:not(:disabled), .chip.on { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
 .chip:disabled { opacity: 0.35; cursor: not-allowed; }
+.chip:focus-visible, .pill:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* worker progress + export + deflate sweep */
 .worker-progress { padding: 1.4rem var(--pad); background: var(--bg2); display: grid; gap: 0.6rem; }
