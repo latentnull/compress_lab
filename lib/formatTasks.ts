@@ -77,5 +77,8 @@ export async function executeFormatTask(task: FormatTask): Promise<FormatTaskOut
     const { optimize } = await import("svgo/browser");
     return new TextEncoder().encode(optimize(task.source, { multipass: true }).data);
   }
-  return new TextEncoder().encode(minifyMarkup(task.source));
+  if (task.subkind === "markup") {
+    return new TextEncoder().encode(minifyMarkup(task.source));
+  }
+  throw new Error(`Unknown code subkind: ${task.subkind}`);
 }
