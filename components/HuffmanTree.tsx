@@ -35,6 +35,9 @@ export default function HuffmanTree({
   const [stepCursor, setStepCursor] = useState(richSteps.length);
   const [playing, setPlaying] = useState(false);
   const [selectedByte, setSelectedByte] = useState<number | null>(null);
+  const [scale, setScale] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const drag = useRef<{ active: boolean; sx: number; sy: number; px: number; py: number } | null>(null);
 
   useEffect(() => {
     setStepCursor(richSteps.length);
@@ -168,8 +171,49 @@ export default function HuffmanTree({
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
-    return () => observer.disconnect();
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const rect = el.getBoundingClientRect();
+        const cx = e.clientX - rect.left - pan.x / scale;
+        const cy = e.clientY - rect.top - pan.y / scale;
+        const dir = e.deltaY > 0 ? 0.9 : 1.1;
+        const next = Math.min(3, Math.max(0.4, scale * dir));
+        const nx = pan.x + (cx * scale - cx * next);
+        const ny = pan.y + (cy * scale - cy * next);
+        setScale(next);
+        setPan({ x: nx, y: ny });
+      }
+    };
+
+    const onPointerDown = (e: React.PointerEvent | PointerEvent) => {
+      if (e.button !== 0) return;
+      drag.current = { active: true, sx: e.clientX, sy: e.clientY, px: pan.x, py: pan.y };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!drag.current?.active) return;
+      setPan({ x: drag.current.px + (e.clientX - drag.current.sx), y: drag.current.py + (e.clientY - drag.current.sy) });
+    };
+    const onPointerUp = () => { if (drag.current) drag.current.active = false; };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("pointerdown", onPointerDown);
+    el.addEventListener("pointermove", onPointerMove);
+    el.addEventListener("pointerup", onPointerUp);
+    el.addEventListener("pointercancel", onPointerUp);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("pointerdown", onPointerDown);
+      el.removeEventListener("pointermove", onPointerMove);
+      el.removeEventListener("pointerup", onPointerUp);
+      el.removeEventListener("pointercancel", onPointerUp);
+    };
   }, []);
+
+  const fitView = () => { setScale(1); setPan({ x: 0, y: 0 }); };
 
   return (
     <div className="tree-interactive">
@@ -213,6 +257,13 @@ export default function HuffmanTree({
             >
               Full tree
             </button>
+            <button
+              type="button"
+              className="chip"
+              onClick={fitView}
+            >
+              Fit view
+            </button>
           </div>
           <label className="tree-scrub">
             <span className="lbl">Step {stepCursor} / {richSteps.length}</span>
@@ -234,7 +285,13 @@ export default function HuffmanTree({
           width={w}
           height={h}
           viewBox={`0 0 ${w} ${h}`}
-          style={{ minWidth: `${Math.min(w, 1200)}px` }}
+          style={{
+            minWidth: `${Math.min(w, 1200)}px`,
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`,
+            transformOrigin: "0 0",
+            cursor: drag.current?.active ? "grabbing" : "grab",
+            userSelect: drag.current?.active ? "none" : undefined,
+          }}
           role="img"
           aria-label="Huffman tree"
         >
