@@ -9,12 +9,14 @@ const hash = (a: number, b: number, c: number) => (((a * 73856093) ^ (b * 193496
 export default function CursorField() {
   const cv = useRef<HTMLCanvasElement>(null);
   const arrow = useRef<HTMLDivElement>(null);
+  const active = useRef(0);
 
   useEffect(() => {
     if (!matchMedia("(pointer: fine)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const canvas = cv.current!, ctx = canvas.getContext("2d")!, el = arrow.current!;
     const root = document.documentElement;
-    root.classList.add("custom-cursor");
+    active.current += 1;
+    if (active.current === 1) root.classList.add("custom-cursor");
     let w = 0, h = 0, dpr = 1;
     const size = () => {
       dpr = window.devicePixelRatio || 1; w = innerWidth; h = innerHeight;
@@ -64,7 +66,9 @@ export default function CursorField() {
     addEventListener("mousemove", move); addEventListener("resize", size);
     document.addEventListener("mouseleave", leave);
     return () => {
-      cancelAnimationFrame(raf); root.classList.remove("custom-cursor");
+      active.current -= 1;
+      cancelAnimationFrame(raf);
+      if (active.current === 0) root.classList.remove("custom-cursor");
       removeEventListener("mousemove", move); removeEventListener("resize", size);
       document.removeEventListener("mouseleave", leave);
     };
