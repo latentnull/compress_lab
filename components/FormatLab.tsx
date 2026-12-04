@@ -247,17 +247,30 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
       {err && <p className="error" role="alert">{err}</p>}
       {res && (
         <div className="fresult">
-          <div className="summary">
-            <div><span className="k">Original</span><b className="v">{fmtBytes(total)}</b></div>
-            <div>
-              <span className="k">Compressed</span>
-              <b className="v">{fmtBytes(res.data.length)}</b>
-              <small>{change === null ? "Initial settings" : change === 0 ? "No size change" : `${Math.abs(change).toFixed(1)}% ${change < 0 ? "smaller" : "larger"} vs previous`}</small>
-            </div>
-            <div><span className="k">Ratio</span><b className="v">{(total / Math.max(1, res.data.length)).toFixed(2)} : 1</b></div>
-            <div><span className="k">{saved >= 0 ? "Saved" : "Grew by"}</span><b className={"v" + (saved < 0 ? " neg" : "")}>{Math.abs(saved).toFixed(1)}%</b></div>
+          <div className={busy ? "summary skeleton-panel" : "summary"}>
+            {busy ? (
+              <>
+                <div className="skeleton-line skeleton-title" />
+                <div className="skeleton-line" style={{ width: "70%" }} />
+                <div className="skeleton-line" style={{ width: "45%" }} />
+                <div className="skeleton-line" style={{ width: "55%" }} />
+              </>
+            ) : (
+              <>
+                <div><span className="k">Original</span><b className="v">{fmtBytes(total)}</b></div>
+                <div>
+                  <span className="k">Compressed</span>
+                  <b className="v">{fmtBytes(res.data.length)}</b>
+                  <small>{change === null ? "Initial settings" : change === 0 ? "No size change" : `${Math.abs(change).toFixed(1)}% ${change < 0 ? "smaller" : "larger"} vs previous`}</small>
+                </div>
+                <div><span className="k">Ratio</span><b className="v">{(total / Math.max(1, res.data.length)).toFixed(2)} : 1</b></div>
+                <div><span className="k">{saved >= 0 ? "Saved" : "Grew by"}</span><b className={"v" + (saved < 0 ? " neg" : "")}>{Math.abs(saved).toFixed(1)}%</b></div>
+              </>
+            )}
           </div>
-          <p className="format-meta">{res.ext.toUpperCase()} · {res.ms < 1 ? "<1" : res.ms.toFixed(0)} ms · {res.note}</p>
+          {!busy && (
+            <p className="format-meta">{res.ext.toUpperCase()} · {res.ms < 1 ? "<1" : res.ms.toFixed(0)} ms · {res.note}</p>
+          )}
           {showVisualCompare && res.origUrl && res.previewUrl && (
             <ImageCompareSlider
               origUrl={res.origUrl}
