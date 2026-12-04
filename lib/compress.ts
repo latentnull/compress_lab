@@ -199,30 +199,44 @@ export function huffmanDecode(src: Uint8Array): Uint8Array {
 }
 
 /* ---------- LZSS (LZ77 family): sliding window, 12-bit offset, length 3..18 ---------- */
+const LZSS_TABLE = 1 << 15;
+const LZSS_HASH_MASK = 0x7fff;
+const LZSS_MAX_OFFSET = 4096;
+const LZSS_MIN_MATCH = 3;
+const LZSS_MAX_MATCH = 18;
+
+function lzssHash(src: Uint8Array, i: number): number {
+  return ((src[i] << 10) ^ (src[i + 1] << 5) ^ src[i + 2]) & LZSS_HASH_MASK;
+}
+
+/** Best back-reference at position i, or null when none qualifies. */
+function lzssFindMatch(src: Uint8Array, head: Int32Array, i: number): { off: number; len: number } | null {
+  if (i + 2 >= src.length) return null;
+  const c = head[lzssHash(src, i)];
+  if (c < 0 || i - c >= LZSS_MAX_OFFSET) return null;
+  let len = 0;
+  while (len < LZSS_MAX_MATCH && i + len < src.length && src[c + len] === src[i + len]) len++;
+  if (len < LZSS_MIN_MATCH) return null;
+  return { off: i - c, len };
+}
+
 export function lzssEncode(src: Uint8Array): Uint8Array {
   const n = src.length;
   const out = new Uint8Array(4 + n + Math.ceil(n / 8) + 8);
   new DataView(out.buffer).setUint32(0, n);
-  const head = new Int32Array(1 << 15).fill(-1);
-  const hash = (i: number) => ((src[i] << 10) ^ (src[i + 1] << 5) ^ src[i + 2]) & 0x7fff;
+  const head = new Int32Array(LZSS_TABLE).fill(-1);
   let o = 4, i = 0, cnt = 0, flagPos = 0;
   while (i < n) {
     if (cnt === 0) { flagPos = o++; out[flagPos] = 0; }
-    let len = 0, off = 0;
-    if (i + 2 < n) {
-      const c = head[hash(i)];
-      if (c >= 0 && i - c < 4096) {
-        while (len < 18 && i + len < n && src[c + len] === src[i + len]) len++;
-        off = i - c;
-      }
-    }
+    const match = lzssFindMatch(src, head, i);
     let step = 1;
-    if (len >= 3) {
+    if (match) {
+      const { off, len } = match;
       out[flagPos] |= 1 << cnt;
       out[o++] = (off >> 4) & 0xff; out[o++] = ((off & 15) << 4) | (len - 3);
       step = len;
     } else out[o++] = src[i];
-    for (let k = 0; k < step; k++) if (i + k + 2 < n) head[hash(i + k)] = i + k;
+    for (let k = 0; k < step; k++) if (i + k + 2 < n) head[lzssHash(src, i + k)] = i + k;
     i += step;
     cnt = (cnt + 1) & 7;
   }
@@ -252,27 +266,19 @@ export function lzssDecode(src: Uint8Array): Uint8Array {
 /** Extract LZSS tokens from `src` (capped to `maxBytes` for UI visualisation). */
 export function lzssInspect(src: Uint8Array, maxBytes = 1200): LzssToken[] {
   const n = Math.min(src.length, maxBytes);
-  const head = new Int32Array(1 << 15).fill(-1);
-  const hash = (i: number) => ((src[i] << 10) ^ (src[i + 1] << 5) ^ src[i + 2]) & 0x7fff;
+  const head = new Int32Array(LZSS_TABLE).fill(-1);
   const tokens: LzssToken[] = [];
   let i = 0;
   while (i < n) {
-    let len = 0, off = 0;
-    if (i + 2 < n) {
-      const c = head[hash(i)];
-      if (c >= 0 && i - c < 4096) {
-        while (len < 18 && i + len < n && src[c + len] === src[i + len]) len++;
-        off = i - c;
-      }
-    }
+    const match = lzssFindMatch(src, head, i);
     let step = 1;
-    if (len >= 3) {
-      tokens.push({ type: "match", pos: i, offset: off, length: len });
-      step = len;
+    if (match) {
+      tokens.push({ type: "match", pos: i, offset: match.off, length: match.len });
+      step = match.len;
     } else {
       tokens.push({ type: "lit", pos: i, byte: src[i] });
     }
-    for (let k = 0; k < step; k++) if (i + k + 2 < n) head[hash(i + k)] = i + k;
+    for (let k = 0; k < step; k++) if (i + k + 2 < n) head[lzssHash(src, i + k)] = i + k;
     i += step;
   }
   return tokens;
