@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnalysisPayload, ProgressInfo } from "@/lib/analysisTypes";
 import { runAnalysisInWorker } from "@/lib/workerClient";
 import { AlgoResult, isCompressedName, symLabel } from "@/lib/compress";
+import { zipSync } from "fflate";
 import { fmtBytes as fmt } from "@/lib/analyze";
 import { Item } from "@/lib/formats";
 import FormatCatalog from "@/components/FormatCatalog";
@@ -175,6 +176,20 @@ export default function Home() {
     toast("success", `Downloaded ${data!.name}.${r.ext}`);
   };
 
+  const downloadAll = () => {
+    if (!data) return;
+    const obj: Record<string, Uint8Array> = {};
+    for (const r of data.results) {
+      obj[`${data.name}.${r.ext}`] = r.data;
+    }
+    const zip = zipSync(obj, { level: 9 });
+    const url = URL.createObjectURL(new Blob([zip as BlobPart]));
+    const a = document.createElement("a");
+    a.href = url; a.download = `${data.name}-all-results.zip`; a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("success", `Downloaded ${data.name}-all-results.zip`);
+  };
+
   const best = data ? data.results.reduce((a, b) => (b.data.length < a.data.length ? b : a)) : null;
   const gain = !!data && !!best && best.data.length < data.size;
 
@@ -280,7 +295,10 @@ export default function Home() {
                   <p className="sec-label lbl"><b>03</b> / Comparison</p>
                   <h2 className="glitch">Comparison</h2>
                 </div>
-                <ReportExporter data={data} />
+                <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
+                  <ReportExporter data={data} />
+                  <button type="button" className="chip" onClick={downloadAll}>Download all (.zip)</button>
+                </div>
               </div>
               <div className="scroll">
                 <table>
