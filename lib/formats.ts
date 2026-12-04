@@ -2,9 +2,11 @@
 import type { ZipOptions, Zippable } from "fflate";
 import UPNG from "upng-js";
 import { minifyMarkup } from "@/lib/markup";
+import { sfntToWoff } from "@/lib/fontWoff";
 
 export type Kind =
   | "image"
+  | "ico"
   | "pdf"
   | "svg"
   | "js"
@@ -13,6 +15,7 @@ export type Kind =
   | "markup"
   | "text"
   | "audio"
+  | "font"
   | "zip"
   | "container";
 
@@ -60,14 +63,16 @@ export interface ZipEntryInfo {
 
 export const KINDS: Record<Kind, { label: string; lib: string }> = {
   image: { label: "Image", lib: "Canvas encoder + upng-js" },
-  pdf: { label: "PDF document", lib: "pdf-lib" },
+  ico: { label: "ICO icon", lib: "PNG-in-ICO + upng-js" },
+  pdf: { label: "PDF document", lib: "pdf-lib + image downsampler" },
   svg: { label: "SVG vector", lib: "svgo" },
   js: { label: "JavaScript", lib: "terser" },
   css: { label: "CSS", lib: "csso" },
   json: { label: "JSON", lib: "JSON.parse + stringify" },
-  markup: { label: "HTML / XML", lib: "built-in whitespace stripper" },
+  markup: { label: "HTML / XML", lib: "context-aware minifier" },
   text: { label: "Text file", lib: "fflate (GZIP)" },
   audio: { label: "Audio", lib: "Web Audio + lamejs (MP3)" },
+  font: { label: "Font (TTF/OTF → WOFF)", lib: "sfnt + fflate zlib" },
   zip: { label: "Batch & ZIP builder", lib: "fflate + format optimizers" },
   container: { label: "ZIP / EPUB / Office container", lib: "fflate + embedded optimizers" },
 };
@@ -88,6 +93,7 @@ export function kindOf(files: Item[]): Kind | null {
   if (files.length > 1) return "zip";
   if (!files.length) return null;
   const e = ext(files[0].name);
+  if (e === "ico") return "ico";
   if (MIME[e]) return "image";
   if (e === "pdf") return "pdf";
   if (e === "svg") return "svg";
@@ -97,6 +103,7 @@ export function kindOf(files: Item[]): Kind | null {
   if (["html", "htm", "xml", "xhtml", "rels"].includes(e)) return "markup";
   if (["txt", "text", "md", "log", "csv"].includes(e)) return "text";
   if (["wav", "mp3", "ogg", "flac", "m4a", "aac"].includes(e)) return "audio";
+  if (e === "ttf" || e === "otf") return "font";
   if (CONTAINER_EXTS.includes(e)) return "container";
   return null;
 }
@@ -145,18 +152,108 @@ async function image(f: Item, o: Opts, keepOriginalFormat = false): Promise<Out>
   };
 }
 
+async function ico(f: Item, o: Opts): Promise<Out> {
+  const bmp = await createImageBitmap(new Blob([f.bytes as BlobPart], { type: "image/x-icon" }));
+  const origDims = { w: bmp.width, h: bmp.height };
+  const w = Math.min(256, bmp.width);
+  const h = Math.min(256, bmp.height);
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+
+  const px = ctx.getImageData(0, 0, w, h);
+  const png = new Uint8Array(UPNG.encode([px.data.buffer as ArrayBuffer], w, h, o.colors >= 256 ? 0 : o.colors));
+
+  const out = new Uint8Array(22 + png.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint16(0, 0, true); // reserved
+  dv.setUint16(2, 1, true); // type = ICO
+  dv.setUint16(4, 1, true); // count = 1
+  out[6] = w >= 256 ? 0 : w;
+  out[7] = h >= 256 ? 0 : h;
+  out[8] = 0;
+  out[9] = 0;
+  dv.setUint16(10, 1, true);
+  dv.setUint16(12, 32, true);
+  dv.setUint32(14, png.length, true);
+  dv.setUint32(18, 22, true);
+  out.set(png, 22);
+
+  return {
+    data: out,
+    ext: "ico",
+    mime: "image/x-icon",
+    note: `Re-encoded as PNG-compressed ICO (${w}×${h}, ${o.colors >= 256 ? "lossless" : `${o.colors} colours`}).`,
+    origUrl: url(f.bytes, "image/x-icon"),
+    previewUrl: url(png, "image/png"),
+    origDims,
+    outDims: { w, h },
+  };
+}
+
+async function font(f: Item, o: Opts): Promise<Out> {
+  const { woff, tables, compressedTables } = sfntToWoff(f.bytes, o.level);
+  return {
+    data: woff,
+    ext: "woff",
+    mime: "font/woff",
+    note: `Converted to WOFF 1.0 (${compressedTables}/${tables} sfnt tables zlib-compressed at level ${o.level}).`,
+  };
+}
+
 async function pdf(f: Item, o: Opts): Promise<Out> {
-  const { PDFDocument } = await import("pdf-lib");
+  const { PDFDocument, PDFName, PDFNumber, PDFRawStream } = await import("pdf-lib");
   const doc = await PDFDocument.load(f.bytes, { updateMetadata: false });
   if (o.stripMeta) {
     doc.setTitle(""); doc.setAuthor(""); doc.setSubject(""); doc.setKeywords([]);
     doc.setProducer(""); doc.setCreator("");
   }
+
+  let downsampled = 0;
+  if (o.optimizeEntries) {
+    const imageSubtype = PDFName.of("Image");
+    const dctFilter = PDFName.of("DCTDecode");
+    for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
+      if (!(obj instanceof PDFRawStream)) continue;
+      if (obj.dict.get(PDFName.of("Subtype")) !== imageSubtype) continue;
+      if (obj.dict.get(PDFName.of("Filter")) !== dctFilter) continue;
+      if (obj.dict.get(PDFName.of("SMask")) || obj.dict.get(PDFName.of("Mask"))) continue;
+      try {
+        const bmp = await createImageBitmap(new Blob([obj.contents as BlobPart], { type: "image/jpeg" }));
+        const cap = o.maxWidth || 1600;
+        const scale = bmp.width > cap ? cap / bmp.width : 1;
+        const w = Math.max(1, Math.round(bmp.width * scale));
+        const h = Math.max(1, Math.round(bmp.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(bmp, 0, 0, w, h);
+        bmp.close();
+        const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", o.quality / 100));
+        if (!blob) continue;
+        const nextBytes = new Uint8Array(await blob.arrayBuffer());
+        if (nextBytes.length < obj.contents.length) {
+          const nextDict = obj.dict.clone(doc.context);
+          nextDict.set(PDFName.of("Width"), PDFNumber.of(w));
+          nextDict.set(PDFName.of("Height"), PDFNumber.of(h));
+          nextDict.set(PDFName.of("Length"), PDFNumber.of(nextBytes.length));
+          doc.context.assign(ref, PDFRawStream.of(nextDict, nextBytes));
+          downsampled++;
+        }
+      } catch {
+        // Leave unsupported embedded image streams untouched
+      }
+    }
+  }
+
   const data = await doc.save({ useObjectStreams: true });
   return {
     data, ext: "pdf", mime: "application/pdf",
-    note: "Re-saved with object streams" + (o.stripMeta ? " and metadata removed." : ".") +
-      " Scanned or image-heavy PDFs need image downsampling, which this demo does not do.",
+    note: "Re-saved with object streams" +
+      (o.stripMeta ? ", metadata removed" : "") +
+      (downsampled > 0 ? `, and ${downsampled} embedded JPEG image${downsampled === 1 ? "" : "s"} recompressed.` : "."),
   };
 }
 
@@ -334,8 +431,10 @@ export async function compressFormat(kind: Kind, files: Item[], o: Opts): Promis
   const t = performance.now(), f = files[0];
   const r =
     kind === "image" ? await image(f, o) :
+    kind === "ico" ? await ico(f, o) :
     kind === "pdf" ? await pdf(f, o) :
     kind === "audio" ? await audio(f, o) :
+    kind === "font" ? await font(f, o) :
     kind === "zip" ? await zip(files, o) :
     kind === "container" ? await container(f, o) :
     kind === "text" ? await compressTextFile(f, o) :

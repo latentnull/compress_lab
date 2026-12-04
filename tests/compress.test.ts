@@ -19,6 +19,7 @@ import {
 } from "../lib/compress";
 import { detectType, entropy } from "../lib/analyze";
 import { minifyMarkup } from "../lib/markup";
+import { sfntToWoff } from "../lib/fontWoff";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -117,4 +118,24 @@ test("minifyMarkup strips comments/whitespace while protecting pre, code, script
   assert.ok(min.includes('const x = "  keep   spaces  ";'));
   assert.ok(min.includes(".a   { color:   red; }"));
   assert.ok(min.includes("<div><p> Hello world </p>"));
+});
+
+test("sfntToWoff packages a minimal TTF sfnt into a valid WOFF 1.0 header", () => {
+  const tableData = new Uint8Array(256).fill(0x41);
+  const raw = new Uint8Array(12 + 16 + tableData.length);
+  const dv = new DataView(raw.buffer);
+  dv.setUint32(0, 0x00010000); // TTF flavor
+  dv.setUint16(4, 1); // 1 table
+  dv.setUint32(12, 0x676c7966); // 'glyf'
+  dv.setUint32(16, 0x12345678); // checksum
+  dv.setUint32(20, 28); // offset
+  dv.setUint32(24, tableData.length);
+  raw.set(tableData, 28);
+
+  const { woff, tables, compressedTables } = sfntToWoff(raw, 9);
+  const wv = new DataView(woff.buffer);
+  assert.equal(wv.getUint32(0), 0x774f4646); // "wOFF"
+  assert.equal(tables, 1);
+  assert.equal(compressedTables, 1);
+  assert.ok(woff.length < raw.length);
 });

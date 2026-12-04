@@ -25,7 +25,7 @@ const GROUPS: FormatGroup[] = [
       { id: "WEBP", supported: true }, { id: "GIF", supported: true }, { id: "BMP", supported: true },
       { id: "TIFF", supported: false, reason: "TIFF decoding is not available in the current browser pipeline." },
       { id: "AVIF", supported: true }, { id: "HEIC", supported: false, reason: "HEIC needs a separate decoder that is not included." },
-      { id: "ICO", supported: false, reason: "ICO decoding is not available in the current browser pipeline." },
+      { id: "ICO", supported: true, outputKind: "ico" },
     ],
   },
   {
@@ -80,12 +80,12 @@ const GROUPS: FormatGroup[] = [
   },
   {
     name: "Fonts",
-    description: "Font subsetting requires a font parser.",
+    description: "Compress TTF/OTF sfnt tables into WOFF 1.0.",
     formats: [
-      { id: "TTF", supported: false, reason: "Font subsetting is not included." },
-      { id: "OTF", supported: false, reason: "Font subsetting is not included." },
-      { id: "WOFF", supported: false, reason: "Font subsetting is not included." },
-      { id: "WOFF2", supported: false, reason: "Font subsetting is not included." },
+      { id: "TTF", supported: true, outputKind: "font" },
+      { id: "OTF", supported: true, outputKind: "font" },
+      { id: "WOFF", supported: false, reason: "Already WOFF-compressed." },
+      { id: "WOFF2", supported: false, reason: "WOFF2 Brotli encoder is not included." },
     ],
   },
   {
@@ -101,7 +101,8 @@ const GROUPS: FormatGroup[] = [
 
 const EXTENSIONS: Record<string, string[]> = {
   JPG: ["jpg"], JPEG: ["jpeg"], PNG: ["png"], WEBP: ["webp"], GIF: ["gif"],
-  BMP: ["bmp"], AVIF: ["avif"], PDF: ["pdf"],
+  BMP: ["bmp"], AVIF: ["avif"], ICO: ["ico"], PDF: ["pdf"],
+  TTF: ["ttf"], OTF: ["otf"],
   DOCX: ["docx"], XLSX: ["xlsx"], PPTX: ["pptx"], ODT: ["odt"],
   SVG: ["svg"], HTML: ["html", "htm"],
   CSS: ["css"], JS: ["js", "mjs"], XML: ["xml"], JSON: ["json"],

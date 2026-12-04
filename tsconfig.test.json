@@ -8,5 +8,5 @@
     "outDir": ".test-dist",
     "rootDir": "."
   },
-  "include": ["lib/compress.ts", "lib/analyze.ts", "lib/markup.ts", "tests/**/*.ts"]
+  "include": ["lib/compress.ts", "lib/analyze.ts", "lib/markup.ts", "lib/fontWoff.ts", "tests/**/*.ts"]
 }

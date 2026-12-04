@@ -135,7 +135,7 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
   };
   const saved = res ? (total ? (1 - res.data.length / total) * 100 : 0) : 0;
   const change = res && previousSize !== null ? ((res.data.length - previousSize) / Math.max(1, previousSize)) * 100 : null;
-  const showVisualCompare = (kind === "image" || kind === "svg") && res?.previewUrl && res?.origUrl;
+  const showVisualCompare = (kind === "image" || kind === "ico" || kind === "svg") && res?.previewUrl && res?.origUrl;
   const showAudioCompare = kind === "audio" && res?.previewUrl && res?.origUrl;
 
   return (
@@ -200,9 +200,20 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
             </select>
           </label>
         </>)}
-        {kind === "pdf" && (
-          <label className="check"><input type="checkbox" checked={o.stripMeta} onChange={(e) => set({ stripMeta: e.target.checked })} /> Remove metadata (title, author, producer)</label>
+        {kind === "ico" && (
+          <label>Colours: {o.colors >= 256 ? "lossless" : o.colors}
+            <input type="range" min={2} max={256} step={2} value={o.colors} onChange={(e) => set({ colors: +e.target.value })} />
+          </label>
         )}
+        {kind === "pdf" && (<>
+          <label className="check"><input type="checkbox" checked={o.stripMeta} onChange={(e) => set({ stripMeta: e.target.checked })} /> Remove metadata (title, author, producer)</label>
+          <label className="check"><input type="checkbox" checked={o.optimizeEntries} onChange={(e) => set({ optimizeEntries: e.target.checked })} /> Recompress embedded JPEG images</label>
+          {o.optimizeEntries && (
+            <label>JPEG quality: {o.quality}
+              <input type="range" min={25} max={95} value={o.quality} onChange={(e) => set({ quality: +e.target.value })} />
+            </label>
+          )}
+        </>)}
         {kind === "audio" && (
           <label>MP3 bitrate
             <select value={o.bitrate} onChange={(e) => set({ bitrate: +e.target.value })}>
@@ -210,8 +221,8 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
             </select>
           </label>
         )}
-        {(kind === "zip" || kind === "text" || kind === "container") && (
-          <label>{kind === "text" ? "GZIP level" : "Deflate level"}: {o.level}
+        {(kind === "zip" || kind === "text" || kind === "container" || kind === "font") && (
+          <label>{kind === "text" ? "GZIP level" : kind === "font" ? "Zlib level" : "Deflate level"}: {o.level}
             <input type="range" min={1} max={9} value={o.level} onChange={(e) => set({ level: +e.target.value })} />
           </label>
         )}
