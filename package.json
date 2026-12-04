@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "test": "rm -rf .test-dist && tsc -p tsconfig.test.json && node --test .test-dist/tests/compress.test.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
@@ -26,6 +27,9 @@
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
+    "eslint": "^8",
+    "eslint-config-next": "^14.2.15",
+    "prettier": "^3",
     "typescript": "^5.4.5"
   }
 }
