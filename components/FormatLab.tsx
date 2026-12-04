@@ -2,6 +2,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtBytes } from "@/lib/analyze";
 import { FormatResult, Item, KINDS, Kind, Opts, compressFormat, defaultOpts, kindOf } from "@/lib/formats";
+import ImageCompareSlider from "@/components/ImageCompareSlider";
+
+interface Preset {
+  name: string;
+  opts: Partial<Opts>;
+  builtin?: boolean;
+}
+
+const BUILTIN_PRESETS: Preset[] = [
+  { name: "Web balanced", builtin: true, opts: { imageFormat: "webp", quality: 75, colors: 64, maxWidth: 1600, bitrate: 128, level: 9, stripMeta: true, optimizeEntries: true } },
+  { name: "Max shrink", builtin: true, opts: { imageFormat: "webp", quality: 50, colors: 32, maxWidth: 1200, bitrate: 64, level: 9, stripMeta: true, optimizeEntries: true } },
+  { name: "Lossless / high", builtin: true, opts: { imageFormat: "png", quality: 95, colors: 256, maxWidth: 0, bitrate: 192, level: 9, stripMeta: false, optimizeEntries: false } },
+];
+
+const PRESET_KEY = "lab-format-presets-v1";
 
 export default function FormatLab({ files, kindOverride, initialOpts }: {
   files: Item[];
@@ -14,8 +29,22 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
   const [previousSize, setPreviousSize] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [customPresets, setCustomPresets] = useState<Preset[]>([]);
+  const [presetName, setPresetName] = useState("");
+  const [activeAudio, setActiveAudio] = useState<"orig" | "comp">("comp");
   const requestId = useRef(0);
   const lastSize = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(PRESET_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setCustomPresets(parsed);
+      }
+    } catch {}
+  }, []);
+
   const set = (p: Partial<Opts>) => {
     requestId.current += 1;
     setBusy(true);
@@ -23,6 +52,29 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
     setRes(null);
     setO((current) => ({ ...current, ...p }));
   };
+
+  const applyPreset = (p: Preset) => {
+    set(p.opts);
+  };
+
+  const savePreset = () => {
+    const clean = presetName.trim();
+    if (!clean) return;
+    const next = [
+      ...customPresets.filter((p) => p.name.toLowerCase() !== clean.toLowerCase()),
+      { name: clean, opts: { ...o } },
+    ];
+    setCustomPresets(next);
+    setPresetName("");
+    try { localStorage.setItem(PRESET_KEY, JSON.stringify(next)); } catch {}
+  };
+
+  const deletePreset = (name: string) => {
+    const next = customPresets.filter((p) => p.name !== name);
+    setCustomPresets(next);
+    try { localStorage.setItem(PRESET_KEY, JSON.stringify(next)); } catch {}
+  };
+
   const run = useCallback(async (options: Opts = o) => {
     if (!kind) return;
     const id = ++requestId.current;
@@ -83,16 +135,48 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
   };
   const saved = res ? (total ? (1 - res.data.length / total) * 100 : 0) : 0;
   const change = res && previousSize !== null ? ((res.data.length - previousSize) / Math.max(1, previousSize)) * 100 : null;
+  const showVisualCompare = (kind === "image" || kind === "svg") && res?.previewUrl && res?.origUrl;
+  const showAudioCompare = kind === "audio" && res?.previewUrl && res?.origUrl;
 
   return (
     <section className="panel format-panel" aria-busy={busy}>
       <div className="format-head">
         <div>
-          <p className="sec-label lbl"><b>04</b> / Format-aware</p>
+          <p className="sec-label lbl"><b>04</b> / Format-aware · {info.lib}</p>
           <h2>{info.label}</h2>
         </div>
         <span className="lbl" role="status">{busy ? "Updating preview…" : res ? "Live preview" : "Ready"}</span>
       </div>
+
+      <div className="preset-bar">
+        <span className="lbl">Presets</span>
+        <div className="preset-chips">
+          {BUILTIN_PRESETS.map((p) => (
+            <button key={p.name} type="button" className="chip" onClick={() => applyPreset(p)}>
+              {p.name}
+            </button>
+          ))}
+          {customPresets.map((p) => (
+            <span key={p.name} className="preset-custom">
+              <button type="button" className="chip" onClick={() => applyPreset(p)}>{p.name}</button>
+              <button type="button" className="chip preset-del" onClick={() => deletePreset(p.name)} aria-label={`Delete preset ${p.name}`}>×</button>
+            </span>
+          ))}
+        </div>
+        <div className="preset-save">
+          <input
+            type="text"
+            value={presetName}
+            onChange={(e) => setPresetName(e.target.value)}
+            placeholder="Preset name"
+            aria-label="New preset name"
+          />
+          <button type="button" className="chip" onClick={savePreset} disabled={!presetName.trim()}>
+            Save preset
+          </button>
+        </div>
+      </div>
+
       <div className="opts">
         {kind === "image" && (<>
           <label>Output format
@@ -126,12 +210,25 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
             </select>
           </label>
         )}
-        {(kind === "zip" || kind === "text") && (
-          <label>{kind === "zip" ? "Deflate level" : "GZIP level"}: {o.level}
+        {(kind === "zip" || kind === "text" || kind === "container") && (
+          <label>{kind === "text" ? "GZIP level" : "Deflate level"}: {o.level}
             <input type="range" min={1} max={9} value={o.level} onChange={(e) => set({ level: +e.target.value })} />
           </label>
         )}
-        <button className="pill dark" onClick={() => { void run(); }} disabled={busy}>{busy ? "Updating…" : kind === "zip" ? "Create ZIP" : "Compress"}</button>
+        {(kind === "zip" || kind === "container") && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={o.optimizeEntries} onChange={(e) => set({ optimizeEntries: e.target.checked })} />
+              Optimize embedded images, SVG, code &amp; XML
+            </label>
+            {o.optimizeEntries && (
+              <label>Embedded image quality: {o.quality}
+                <input type="range" min={20} max={100} value={o.quality} onChange={(e) => set({ quality: +e.target.value })} />
+              </label>
+            )}
+          </>
+        )}
+        <button className="pill dark" onClick={() => { void run(); }} disabled={busy}>{busy ? "Updating…" : kind === "zip" ? "Create ZIP" : kind === "container" ? "Repackage" : "Compress"}</button>
       </div>
       {err && <p className="error" role="alert">{err}</p>}
       {res && (
@@ -146,11 +243,39 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
             <div><span className="k">Ratio</span><b className="v">{(total / Math.max(1, res.data.length)).toFixed(2)} : 1</b></div>
             <div><span className="k">{saved >= 0 ? "Saved" : "Grew by"}</span><b className={"v" + (saved < 0 ? " neg" : "")}>{Math.abs(saved).toFixed(1)}%</b></div>
           </div>
-          <p className="format-meta">{res.ext.toUpperCase()} · {res.ms < 1 ? "<1" : res.ms.toFixed(0)} ms</p>
-          {res.previewUrl && res.origUrl && (
-            <div className="previews">
-              <figure><img src={res.origUrl} alt="Original" /><figcaption>Original</figcaption></figure>
-              <figure><img src={res.previewUrl} alt="Compressed" /><figcaption>Compressed</figcaption></figure>
+          <p className="format-meta">{res.ext.toUpperCase()} · {res.ms < 1 ? "<1" : res.ms.toFixed(0)} ms · {res.note}</p>
+          {showVisualCompare && res.origUrl && res.previewUrl && (
+            <ImageCompareSlider
+              origUrl={res.origUrl}
+              previewUrl={res.previewUrl}
+              origDims={res.origDims}
+              outDims={res.outDims}
+            />
+          )}
+          {showAudioCompare && res.origUrl && res.previewUrl && (
+            <div className="audio-ab">
+              <div className="compare-tabs">
+                <button
+                  type="button"
+                  className={"chip" + (activeAudio === "orig" ? " on" : "")}
+                  onClick={() => setActiveAudio("orig")}
+                >
+                  A · Original ({fmtBytes(total)})
+                </button>
+                <button
+                  type="button"
+                  className={"chip" + (activeAudio === "comp" ? " on" : "")}
+                  onClick={() => setActiveAudio("comp")}
+                >
+                  B · MP3 {o.bitrate} kbps ({fmtBytes(res.data.length)})
+                </button>
+              </div>
+              <audio
+                key={activeAudio === "orig" ? res.origUrl : res.previewUrl}
+                controls
+                src={activeAudio === "orig" ? res.origUrl : res.previewUrl}
+                className="audio-player"
+              />
             </div>
           )}
           <button className="pill light" onClick={download}>Download .{res.ext}</button>

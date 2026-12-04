@@ -1,36 +1,26 @@
 # File Compression Lab
 
-Compression you can see. Drop in a file, compare four compression algorithms side by side, watch how the Huffman tree is built, then squeeze the file further with real image, PDF, audio and code libraries.
+Compression you can see. Drop in a file, compare six lossless algorithms side by side, step through the Huffman tree and LZSS sliding window, inspect byte distributions and hex/bitstreams, restore compressed files or extract archives, and squeeze real images, PDFs, audio, code, and ZIP-based containers in the browser.
 
-Everything runs **in your browser**. Files are never uploaded anywhere.
+Everything runs **in your browser** (with Web Worker offloading for non-blocking analysis). Files are never uploaded anywhere.
 
 ## Features
 
-- **Algorithm comparison:** RLE, Huffman, LZSS and Deflate run on the same file. You get compressed size, ratio, space saved, and compress/decompress time for each.
+- **Algorithm comparison:** RLE, Huffman, LZSS, LZW, BWT+MTF+RLE, and Deflate (`fflate`) run on the same file inside a Web Worker with live progress and cancellation, plus a Deflate level 1–9 size-vs-speed sweep.
 - **Verified lossless:** every result is decompressed and checked byte by byte against the original.
-- **Huffman tree visualiser:** see the min-heap merge steps, the resulting tree, and the code assigned to each frequent symbol.
-- **File analysis:** detected type, distinct byte values, entropy, and the theoretical symbol-coding limit.
-- **Format-aware compression:**
-
-  | Input | What it does | Library |
-  | --- | --- | --- |
-  | Images | Re-encode to WebP / JPEG, or quantise PNG to a palette, with quality and max-width controls | Canvas, upng-js |
-  | PDF | Rewrite the file and optionally strip metadata | pdf-lib |
-  | SVG | Clean and rewrite | svgo |
-  | JavaScript | Minify | terser |
-  | CSS | Minify | csso |
-  | JSON, HTML, XML | Strip whitespace | built-in |
-  | Audio | Re-encode to MP3 at 64–192 kbps | Web Audio, lamejs |
-  | Several files | Bundle into a ZIP with an adjustable Deflate level | fflate |
-
-- **Built-in samples:** ABRACADABRA, repeated text, a single repeated letter, and random bytes, to show best and worst cases.
-- **Light and dark themes** with a floating top dock, and a layout that scales from phones to 4K screens.
-
-## Format workspace
-
-The **Formats** navigation tab opens settings for supported image, PDF, SVG, code, text, and audio files. Image quality, output size, PDF metadata, audio bitrate, GZIP level, and ZIP level can be adjusted; the preview reports the compressed size and change from the previous settings.
-
-The catalog also lists formats that need a decoder or encoder not included in this browser-only app. Those entries are visibly marked unavailable rather than producing a misleading output. Audio decoding and some image formats depend on browser support.
+- **Interactive visualizers:**
+  - **Huffman tree playback:** step through min-heap merges (`Play`/`Pause`/`Prev`/`Next`/scrubber) and click any leaf to highlight its bit path.
+  - **LZSS token stream:** inspect literals vs `[offset, length]` back-references and click any match to highlight its source window bytes.
+  - **Byte inspector:** 256-byte frequency histogram plus paginated Hex + ASCII and Binary bitstream viewer across Original and compressed outputs.
+- **Decompress & Archive Inspector:** drop `.rle`, `.huf`, `.lzss`, `.lzw`, `.bwt`, `.deflate`, or `.gz` files to restore and download them, or browse and extract entries inside `.zip`, `.cbz`, `.epub`, `.docx`, `.xlsx`, `.pptx`, and `.odt` archives.
+- **Format-aware compression & previews:**
+  - Interactive **Before/After image split slider** with zoom and pixel dimensions for WebP, JPEG, PNG (`upng-js`), and SVG (`svgo`).
+  - **Original vs MP3 A/B audio player** (`lamejs`, 64–192 kbps).
+  - **Batch & container optimization:** pre-optimize embedded images, SVG, CSS, JS, JSON, and XML when creating a ZIP or repackaging `.zip`, `.cbz`, `.epub`, `.docx`, `.xlsx`, `.pptx`, and `.odt`.
+  - **Custom presets** saved to `localStorage`.
+- **Exportable reports:** download benchmark + entropy reports as JSON, CSV, or Markdown (or copy Markdown to clipboard).
+- **Built-in samples:** ABRACADABRA, repeated text, a single repeated letter, and random bytes.
+- **Light and dark themes** with a floating top dock, responsive from phones to 4K screens.
 
 ## Getting started
 
@@ -52,22 +42,4 @@ npm start
 
 ## Tech stack
 
-Next.js 14 (App Router), React 18, TypeScript. The core algorithms live in `lib/compress.ts`, and format-specific handling lives in `lib/formats.ts`.
-
-## Project structure
-
-```
-app/          Page, layout and global styles
-components/   Dock, hero, Huffman tree, format lab, loader
-lib/          Compression algorithms, file analysis, format handlers
-```
-
-## Notes
-
-- Files up to 25 MB are supported.
-- Fonts (Anton, Inter, JetBrains Mono) load from Google Fonts. Without a connection the page falls back to system fonts.
-- Rows above 100% in the comparison table mean the output grew. That is expected for already-compressed or random data.
-
-## Author
-
-Built by [Zepyrnex](https://github.com/Zepyrnex).
+Next.js 14 (App Router), React 18, TypeScript. Core algorithms live in `lib/compress.ts`, Web Worker orchestration in `lib/analysisTypes.ts`, `lib/compress.worker.ts`, and `lib/workerClient.ts`, and format-specific handling in `lib/formats.ts`.

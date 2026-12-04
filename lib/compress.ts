@@ -278,16 +278,17 @@ export function lzssInspect(src: Uint8Array, maxBytes = 1200): LzssToken[] {
   return tokens;
 }
 
-/* ---------- LZW: adaptive dictionary, variable 9..12-bit codes with reset at 4096 ---------- */
+/* ---------- LZW: adaptive dictionary, variable 9..12-bit codes with CLEAR (256) ---------- */
 export function lzwEncode(src: Uint8Array): Uint8Array {
   const n = src.length;
   if (n === 0) return new Uint8Array(4);
+  const CLEAR = 256;
   const MAX_DICT = 4096;
   const HASH_SIZE = 16384; // power of 2, load factor <= 0.25
   const hKey = new Int32Array(HASH_SIZE).fill(-1);
   const hVal = new Int16Array(HASH_SIZE);
 
-  const out = new Uint8Array(4 + Math.ceil((n * 12) / 8) + 16);
+  const out = new Uint8Array(4 + Math.ceil((n * 12) / 8) + 64);
   new DataView(out.buffer).setUint32(0, n);
   let o = 4, acc = 0, nb = 0;
   const writeBits = (code: number, width: number) => {
@@ -300,12 +301,12 @@ export function lzwEncode(src: Uint8Array): Uint8Array {
     }
   };
 
-  let nextCode = 256, bits = 9;
+  let nextCode = 257, bits = 9;
   let w = src[0];
   for (let i = 1; i < n; i++) {
     const k = src[i];
     const key = (w << 8) | k;
-    let slot = ((key * 2654435761) >>> 18) & (HASH_SIZE - 1);
+    let slot = (Math.imul(key, 2654435761) >>> 18) & (HASH_SIZE - 1);
     let found = -1;
     while (hKey[slot] !== -1) {
       if (hKey[slot] === key) { found = hVal[slot]; break; }
@@ -320,8 +321,9 @@ export function lzwEncode(src: Uint8Array): Uint8Array {
         hVal[slot] = nextCode++;
         if (nextCode > (1 << bits) && bits < 12) bits++;
       } else {
+        writeBits(CLEAR, bits);
         hKey.fill(-1);
-        nextCode = 256;
+        nextCode = 257;
         bits = 9;
       }
       w = k;
@@ -337,6 +339,7 @@ export function lzwDecode(src: Uint8Array): Uint8Array {
   const n = new DataView(src.buffer, src.byteOffset, src.byteLength).getUint32(0);
   if (n === 0) return new Uint8Array(0);
   const out = new Uint8Array(n);
+  const CLEAR = 256;
   const MAX_DICT = 4096;
   const prefix = new Int16Array(MAX_DICT).fill(-1);
   const suffix = new Uint8Array(MAX_DICT);
@@ -367,10 +370,16 @@ export function lzwDecode(src: Uint8Array): Uint8Array {
     return pos + l;
   };
 
-  let nextCode = 256, bits = 9, prev = -1, p = 0;
+  let nextCode = 257, bits = 9, prev = -1, p = 0;
   while (p < n) {
     const code = readBits(bits);
     if (code < 0) throw new Error("Invalid LZW stream (unexpected EOF).");
+    if (code === CLEAR) {
+      nextCode = 257;
+      bits = 9;
+      prev = -1;
+      continue;
+    }
     if (prev === -1) {
       if (code >= 256) throw new Error("Invalid LZW stream (bad initial code).");
       p = emit(code, p);
@@ -386,12 +395,8 @@ export function lzwDecode(src: Uint8Array): Uint8Array {
         lenTable[nextCode] = lenTable[prev] + 1;
         nextCode++;
         if (nextCode === (1 << bits) && bits < 12) bits++;
-        prev = code;
-      } else {
-        nextCode = 256;
-        bits = 9;
-        prev = -1;
       }
+      prev = code;
     } else if (code === nextCode) {
       if (nextCode >= MAX_DICT) throw new Error("Invalid LZW stream (dictionary overflow).");
       prefix[nextCode] = prev;
@@ -415,13 +420,18 @@ const BWT_BLOCK = 32768;
 function bwtForwardBlock(block: Uint8Array): { transformed: Uint8Array; primary: number } {
   const m = block.length;
   if (m <= 1) return { transformed: block.slice(), primary: 0 };
-  let sa = new Int32Array(m);
+  const sa = new Int32Array(m);
   let rk = new Int32Array(m);
   let tmp = new Int32Array(m);
-  let sa2 = new Int32Array(m);
+  const sa2 = new Int32Array(m);
   const cnt = new Int32Array(Math.max(256, m));
 
-  for (let i = 0; i < m; i++) { sa[i] = i; rk[i] = block[i]; }
+  for (let i = 0; i < m; i++) {
+    rk[i] = block[i];
+    cnt[rk[i]]++;
+  }
+  for (let i = 1; i < 256; i++) cnt[i] += cnt[i - 1];
+  for (let i = m - 1; i >= 0; i--) sa[--cnt[rk[i]]] = i;
 
   // Cyclic prefix-doubling suffix array in O(m log m)
   let alphabet = 256;

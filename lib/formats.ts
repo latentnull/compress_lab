@@ -1,18 +1,60 @@
 // Format-aware compression using real libraries (all run in the browser).
-import type { ZipOptions } from "fflate";
+import type { ZipOptions, Zippable } from "fflate";
 import UPNG from "upng-js";
 
-export type Kind = "image" | "pdf" | "svg" | "js" | "css" | "json" | "markup" | "text" | "audio" | "zip";
+export type Kind =
+  | "image"
+  | "pdf"
+  | "svg"
+  | "js"
+  | "css"
+  | "json"
+  | "markup"
+  | "text"
+  | "audio"
+  | "zip"
+  | "container";
+
 export interface Item { name: string; bytes: Uint8Array }
+
 export interface Opts {
-  imageFormat: "webp" | "jpeg" | "png"; quality: number; colors: number; maxWidth: number;
-  bitrate: number; level: number; stripMeta: boolean;
+  imageFormat: "webp" | "jpeg" | "png";
+  quality: number;
+  colors: number;
+  maxWidth: number;
+  bitrate: number;
+  level: number;
+  stripMeta: boolean;
+  optimizeEntries: boolean;
 }
+
 export const defaultOpts: Opts = {
-  imageFormat: "webp", quality: 75, colors: 64, maxWidth: 0, bitrate: 128, level: 9, stripMeta: true,
+  imageFormat: "webp",
+  quality: 75,
+  colors: 64,
+  maxWidth: 0,
+  bitrate: 128,
+  level: 9,
+  stripMeta: true,
+  optimizeEntries: true,
 };
+
 export interface FormatResult {
-  data: Uint8Array; ext: string; mime: string; note: string; ms: number; origUrl?: string; previewUrl?: string;
+  data: Uint8Array;
+  ext: string;
+  mime: string;
+  note: string;
+  ms: number;
+  origUrl?: string;
+  previewUrl?: string;
+  origDims?: { w: number; h: number };
+  outDims?: { w: number; h: number };
+}
+
+export interface ZipEntryInfo {
+  name: string;
+  size: number;
+  bytes: Uint8Array;
 }
 
 export const KINDS: Record<Kind, { label: string; lib: string }> = {
@@ -25,13 +67,17 @@ export const KINDS: Record<Kind, { label: string; lib: string }> = {
   markup: { label: "HTML / XML", lib: "built-in whitespace stripper" },
   text: { label: "Text file", lib: "fflate (GZIP)" },
   audio: { label: "Audio", lib: "Web Audio + lamejs (MP3)" },
-  zip: { label: "Several files → ZIP", lib: "fflate" },
+  zip: { label: "Batch & ZIP builder", lib: "fflate + format optimizers" },
+  container: { label: "ZIP / EPUB / Office container", lib: "fflate + embedded optimizers" },
 };
 
 const MIME: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
   gif: "image/gif", bmp: "image/bmp", avif: "image/avif",
 };
+
+const CONTAINER_EXTS = ["zip", "cbz", "epub", "docx", "xlsx", "pptx", "odt"];
+
 const ext = (n: string) => (n.split(".").pop() || "").toLowerCase();
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -47,37 +93,55 @@ export function kindOf(files: Item[]): Kind | null {
   if (e === "js" || e === "mjs") return "js";
   if (e === "css") return "css";
   if (e === "json") return "json";
-  if (["html", "htm", "xml"].includes(e)) return "markup";
+  if (["html", "htm", "xml", "xhtml", "rels"].includes(e)) return "markup";
   if (["txt", "text", "md", "log", "csv"].includes(e)) return "text";
   if (["wav", "mp3", "ogg", "flac", "m4a", "aac"].includes(e)) return "audio";
+  if (CONTAINER_EXTS.includes(e)) return "container";
   return null;
 }
 
 type Out = Omit<FormatResult, "ms">;
 
-async function image(f: Item, o: Opts): Promise<Out> {
-  const type = MIME[ext(f.name)] || "image/png";
+async function image(f: Item, o: Opts, keepOriginalFormat = false): Promise<Out> {
+  const srcExt = ext(f.name);
+  const type = MIME[srcExt] || "image/png";
   const bmp = await createImageBitmap(new Blob([f.bytes as BlobPart], { type }));
+  const origDims = { w: bmp.width, h: bmp.height };
   const s = o.maxWidth && bmp.width > o.maxWidth ? o.maxWidth / bmp.width : 1;
   const w = Math.max(1, Math.round(bmp.width * s)), h = Math.max(1, Math.round(bmp.height * s));
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const ctx = c.getContext("2d")!;
-  if (o.imageFormat === "jpeg") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); }
+  const targetFmt = keepOriginalFormat
+    ? (srcExt === "png" ? "png" : srcExt === "webp" ? "webp" : "jpeg")
+    : o.imageFormat;
+
+  if (targetFmt === "jpeg") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); }
   ctx.drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+
   let data: Uint8Array, mime: string, e: string, note: string;
-  if (o.imageFormat === "png") {
+  if (targetFmt === "png") {
     const px = ctx.getImageData(0, 0, w, h);
     const png = UPNG.encode([px.data.buffer as ArrayBuffer], w, h, o.colors >= 256 ? 0 : o.colors);
     data = new Uint8Array(png); mime = "image/png"; e = "png";
     note = o.colors >= 256 ? "Lossless PNG re-encode." : `Palette reduced to ${o.colors} colours with upng-js.`;
   } else {
-    mime = o.imageFormat === "jpeg" ? "image/jpeg" : "image/webp"; e = o.imageFormat === "jpeg" ? "jpg" : "webp";
+    mime = targetFmt === "jpeg" ? "image/jpeg" : "image/webp"; e = targetFmt === "jpeg" ? "jpg" : "webp";
     const blob = await new Promise<Blob | null>((res) => c.toBlob(res, mime, o.quality / 100));
     if (!blob || blob.type !== mime) throw new Error(`This browser can't encode ${e.toUpperCase()}. Try JPEG or PNG.`);
     data = new Uint8Array(await blob.arrayBuffer()); note = `Re-encoded at quality ${o.quality}.`;
   }
-  note += " Metadata is dropped." + (ext(f.name) === "gif" ? " Animated GIFs keep only the first frame." : "");
-  return { data, ext: e, mime, note, origUrl: url(f.bytes, type), previewUrl: url(data, mime) };
+  note += " Metadata is dropped." + (srcExt === "gif" ? " Animated GIFs keep only the first frame." : "");
+  return {
+    data,
+    ext: e,
+    mime,
+    note,
+    origUrl: url(f.bytes, type),
+    previewUrl: url(data, mime),
+    origDims,
+    outDims: { w, h },
+  };
 }
 
 async function pdf(f: Item, o: Opts): Promise<Out> {
@@ -138,24 +202,120 @@ async function audio(f: Item, o: Opts): Promise<Out> {
   add(enc.flush());
   const data = new Uint8Array(len); let p = 0;
   for (const c of parts) { data.set(c, p); p += c.length; }
-  return { data, ext: "mp3", mime: "audio/mpeg", note: `Lossy MP3 at ${o.bitrate} kbps, ${ch === 1 ? "mono" : "stereo"}.` };
+  const origMime = ext(f.name) === "wav" ? "audio/wav" : "audio/mpeg";
+  return {
+    data,
+    ext: "mp3",
+    mime: "audio/mpeg",
+    note: `Lossy MP3 at ${o.bitrate} kbps, ${ch === 1 ? "mono" : "stereo"}.`,
+    origUrl: url(f.bytes, origMime),
+    previewUrl: url(data, "audio/mpeg"),
+  };
+}
+
+/** Optimize a single entry safely for batch/container packing; keeps whichever is smaller. */
+async function tryOptimizeEntry(name: string, raw: Uint8Array, o: Opts, keepExt: boolean): Promise<{ name: string; bytes: Uint8Array; changed: boolean }> {
+  if (!o.optimizeEntries || raw.length === 0) return { name, bytes: raw, changed: false };
+  const e = ext(name);
+  try {
+    if (["jpg", "jpeg", "png", "webp", "bmp"].includes(e)) {
+      const r = await image({ name, bytes: raw }, o, keepExt);
+      if (r.origUrl) URL.revokeObjectURL(r.origUrl);
+      if (r.previewUrl) URL.revokeObjectURL(r.previewUrl);
+      if (r.data.length < raw.length) {
+        const nextName = keepExt ? name : name.replace(/\.[^.]+$/, `.${r.ext}`);
+        return { name: nextName, bytes: r.data, changed: true };
+      }
+    } else if (["svg", "js", "mjs", "css", "json", "html", "htm", "xml", "xhtml", "rels"].includes(e)) {
+      const k = e === "svg" ? "svg" : e === "js" || e === "mjs" ? "js" : e === "css" ? "css" : e === "json" ? "json" : "markup";
+      const r = await code(k, { name, bytes: raw });
+      if (r.origUrl) URL.revokeObjectURL(r.origUrl);
+      if (r.previewUrl) URL.revokeObjectURL(r.previewUrl);
+      if (r.data.length < raw.length) return { name, bytes: r.data, changed: true };
+    } else if (e === "pdf") {
+      const r = await pdf({ name, bytes: raw }, o);
+      if (r.data.length < raw.length) return { name, bytes: r.data, changed: true };
+    }
+  } catch {
+    // Keep original bytes if an embedded asset fails to parse
+  }
+  return { name, bytes: raw, changed: false };
 }
 
 async function zip(files: Item[], o: Opts): Promise<Out> {
   const { zipSync } = await import("fflate");
-  const obj: Record<string, Uint8Array> = Object.create(null);
-  files.forEach((f, index) => {
-    const name = f.name || `file-${index + 1}`;
+  const obj: Zippable = Object.create(null);
+  let optimizedCount = 0;
+
+  for (let index = 0; index < files.length; index++) {
+    const f = files[index];
+    const baseName = f.name || `file-${index + 1}`;
+    const opt = await tryOptimizeEntry(baseName, f.bytes, o, false);
+    if (opt.changed) optimizedCount++;
+    const name = opt.name;
     const dot = name.lastIndexOf(".");
     const stem = dot > 0 ? name.slice(0, dot) : name;
     const suffix = dot > 0 ? name.slice(dot) : "";
     let uniqueName = name;
     let duplicate = 2;
     while (Object.hasOwn(obj, uniqueName)) uniqueName = `${stem} (${duplicate++})${suffix}`;
-    obj[uniqueName] = f.bytes;
-  });
+    obj[uniqueName] = opt.bytes;
+  }
+
   const data = zipSync(obj, { level: o.level as ZipOptions["level"] });
-  return { data, ext: "zip", mime: "application/zip", note: `${files.length} files bundled with Deflate level ${o.level} (fflate).` };
+  const optNote = o.optimizeEntries
+    ? ` (${optimizedCount} of ${files.length} pre-optimized before zipping)`
+    : "";
+  return {
+    data,
+    ext: "zip",
+    mime: "application/zip",
+    note: `${files.length} files bundled with Deflate level ${o.level}${optNote}.`,
+  };
+}
+
+async function container(f: Item, o: Opts): Promise<Out> {
+  const { unzipSync, zipSync } = await import("fflate");
+  const entries = unzipSync(f.bytes);
+  const names = Object.keys(entries);
+  const out: Zippable = Object.create(null);
+  const fileExt = ext(f.name) || "zip";
+  let optimizedCount = 0;
+  let fileCount = 0;
+
+  for (const entryName of names) {
+    const entryBytes = entries[entryName];
+    if (entryName.endsWith("/") && entryBytes.length === 0) {
+      out[entryName] = entryBytes;
+      continue;
+    }
+    fileCount++;
+    // EPUB/ODT spec requires mimetype to be stored uncompressed first
+    if (entryName === "mimetype" && (fileExt === "epub" || fileExt === "odt")) {
+      out[entryName] = [entryBytes, { level: 0 }];
+      continue;
+    }
+    const opt = await tryOptimizeEntry(entryName, entryBytes, o, true);
+    if (opt.changed) optimizedCount++;
+    out[entryName] = opt.bytes;
+  }
+
+  const data = zipSync(out, { level: o.level as ZipOptions["level"] });
+  return {
+    data,
+    ext: fileExt,
+    mime: "application/zip",
+    note: `Repacked ${fileCount} entries at Deflate level ${o.level}` +
+      (o.optimizeEntries ? ` (${optimizedCount} embedded assets optimized).` : "."),
+  };
+}
+
+export async function inspectZipArchive(raw: Uint8Array): Promise<ZipEntryInfo[]> {
+  const { unzipSync } = await import("fflate");
+  const entries = unzipSync(raw);
+  return Object.entries(entries)
+    .filter(([name, b]) => !(name.endsWith("/") && b.length === 0))
+    .map(([name, bytes]) => ({ name, size: bytes.length, bytes }));
 }
 
 async function compressTextFile(f: Item, o: Opts): Promise<Out> {
@@ -175,6 +335,7 @@ export async function compressFormat(kind: Kind, files: Item[], o: Opts): Promis
     kind === "pdf" ? await pdf(f, o) :
     kind === "audio" ? await audio(f, o) :
     kind === "zip" ? await zip(files, o) :
+    kind === "container" ? await container(f, o) :
     kind === "text" ? await compressTextFile(f, o) :
     await code(kind, f);
   return { ...r, ms: performance.now() - t };

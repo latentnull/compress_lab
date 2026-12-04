@@ -30,12 +30,13 @@ const GROUPS: FormatGroup[] = [
   },
   {
     name: "Documents",
-    description: "PDF files can be rewritten and metadata removed.",
+    description: "Rewrite PDFs or repackage Office/ODT XML & media containers.",
     formats: [
-      { id: "PDF", supported: true }, { id: "DOCX", supported: false, reason: "Office document rewriting is not included." },
-      { id: "XLSX", supported: false, reason: "Office document rewriting is not included." },
-      { id: "PPTX", supported: false, reason: "Office document rewriting is not included." },
-      { id: "ODT", supported: false, reason: "OpenDocument rewriting is not included." },
+      { id: "PDF", supported: true },
+      { id: "DOCX", supported: true, outputKind: "container" },
+      { id: "XLSX", supported: true, outputKind: "container" },
+      { id: "PPTX", supported: true, outputKind: "container" },
+      { id: "ODT", supported: true, outputKind: "container" },
     ],
   },
   {
@@ -70,11 +71,11 @@ const GROUPS: FormatGroup[] = [
   },
   {
     name: "Archives",
-    description: "Build ZIP archives from one or more files.",
+    description: "Batch-optimize files into ZIP, or recompress ZIP & CBZ archives.",
     formats: [
       { id: "Create ZIP", supported: true, outputKind: "zip" },
-      { id: "ZIP", supported: false, reason: "Opening and recompressing existing ZIP archives is not included." },
-      { id: "CBZ", supported: false, reason: "Comic archive editing is not included." },
+      { id: "ZIP", supported: true, outputKind: "container" },
+      { id: "CBZ", supported: true, outputKind: "container" },
     ],
   },
   {
@@ -89,9 +90,9 @@ const GROUPS: FormatGroup[] = [
   },
   {
     name: "Ebooks & 3D",
-    description: "EPUB packaging and mesh rewriting are not included.",
+    description: "Repackage EPUB ebooks; 3D mesh rewriting is not included.",
     formats: [
-      { id: "EPUB", supported: false, reason: "EPUB repackaging is not included." },
+      { id: "EPUB", supported: true, outputKind: "container" },
       { id: "GLB", supported: false, reason: "3D mesh optimisation is not included." },
       { id: "STL", supported: false, reason: "3D mesh optimisation is not included." },
     ],
@@ -100,10 +101,13 @@ const GROUPS: FormatGroup[] = [
 
 const EXTENSIONS: Record<string, string[]> = {
   JPG: ["jpg"], JPEG: ["jpeg"], PNG: ["png"], WEBP: ["webp"], GIF: ["gif"],
-  BMP: ["bmp"], AVIF: ["avif"], PDF: ["pdf"], SVG: ["svg"], HTML: ["html", "htm"],
+  BMP: ["bmp"], AVIF: ["avif"], PDF: ["pdf"],
+  DOCX: ["docx"], XLSX: ["xlsx"], PPTX: ["pptx"], ODT: ["odt"],
+  SVG: ["svg"], HTML: ["html", "htm"],
   CSS: ["css"], JS: ["js", "mjs"], XML: ["xml"], JSON: ["json"],
   TXT: ["txt", "text", "md", "log", "csv"],
   MP3: ["mp3"], WAV: ["wav"], OGG: ["ogg"], FLAC: ["flac"], M4A: ["m4a"], AAC: ["aac"],
+  ZIP: ["zip"], CBZ: ["cbz"], EPUB: ["epub"],
 };
 
 function extensionsFor(id: string) {
@@ -148,7 +152,7 @@ export default function FormatCatalog() {
         return;
       }
     } else if (incoming.length === 1 && incoming[0].name.toLowerCase().endsWith(".zip")) {
-      setError("Choose source files, not an existing ZIP archive.");
+      setError("Choose source files, or select ZIP to recompress an existing archive.");
       return;
     }
 
