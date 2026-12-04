@@ -18,9 +18,22 @@ export default function StreamCompressor({
   const [outBlob, setOutBlob] = useState<{ blob: Blob; ext: string; ms: number } | null>(null);
   const [error, setError] = useState("");
   const abortRef = useRef<AbortController | null>(null);
+  const readBytesRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
+
+  const flushReadBytes = () => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setReadBytes(readBytesRef.current);
+  };
 
   useEffect(() => {
-    return () => { abortRef.current?.abort(); };
+    return () => {
+      abortRef.current?.abort();
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
   }, []);
 
   const runStream = async () => {
@@ -42,7 +55,13 @@ export default function StreamCompressor({
       const meter = new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, ctrl) {
           doneBytes += chunk.byteLength;
-          setReadBytes(doneBytes);
+          readBytesRef.current = doneBytes;
+          if (!rafRef.current) {
+            rafRef.current = requestAnimationFrame(() => {
+              rafRef.current = null;
+              setReadBytes(readBytesRef.current);
+            });
+          }
           ctrl.enqueue(chunk);
         },
       });
@@ -61,6 +80,7 @@ export default function StreamCompressor({
         }
         const blob = new Blob(chunks as BlobPart[]);
         const ext = isGz ? "restored" : algo === "gzip" ? "gz" : "deflate";
+        flushReadBytes();
         setOutBlob({ blob, ext, ms: performance.now() - t0 });
       } else {
         // Fallback using fflate streaming classes when native CompressionStream is unavailable
@@ -81,12 +101,19 @@ export default function StreamCompressor({
           }
           if (value) {
             doneBytes += value.byteLength;
-            setReadBytes(doneBytes);
+            readBytesRef.current = doneBytes;
+            if (!rafRef.current) {
+              rafRef.current = requestAnimationFrame(() => {
+                rafRef.current = null;
+                setReadBytes(readBytesRef.current);
+              });
+            }
             stream.push(value, false);
           }
         }
         const blob = new Blob(chunks as BlobPart[]);
         const ext = isGz ? "restored" : algo === "gzip" ? "gz" : "deflate";
+        flushReadBytes();
         setOutBlob({ blob, ext, ms: performance.now() - t0 });
       }
     } catch (e) {
