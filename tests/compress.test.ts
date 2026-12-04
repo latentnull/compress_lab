@@ -1,0 +1,120 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  bwtDecode,
+  bwtEncode,
+  countFreq,
+  decompressByName,
+  deflateSweep,
+  huffmanDecode,
+  huffmanEncode,
+  lzssDecode,
+  lzssEncode,
+  lzssInspect,
+  lzwDecode,
+  lzwEncode,
+  rleDecode,
+  rleEncode,
+  runAll,
+} from "../lib/compress";
+import { detectType, entropy } from "../lib/analyze";
+import { minifyMarkup } from "../lib/markup";
+
+const enc = (s: string) => new TextEncoder().encode(s);
+
+function pseudoRandom(len: number, seed = 1337): Uint8Array {
+  const out = new Uint8Array(len);
+  let x = seed >>> 0;
+  for (let i = 0; i < len; i++) {
+    x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+    out[i] = (x >>> 24) & 0xff;
+  }
+  return out;
+}
+
+const CASES: [string, Uint8Array][] = [
+  ["empty", new Uint8Array(0)],
+  ["single-byte", enc("Z")],
+  ["abracadabra", enc("ABRACADABRA")],
+  ["single-run", enc("a".repeat(5000))],
+  ["repeated-text", enc("Data structures make compression possible. ".repeat(400))],
+  ["random-25kb", pseudoRandom(25000)],
+  ["all-bytes", Uint8Array.from({ length: 4096 }, (_, i) => i & 0xff)],
+];
+
+test("all compression algorithms round-trip losslessly across edge and stress inputs", () => {
+  const codecs = [
+    ["RLE", rleEncode, rleDecode],
+    ["Huffman", huffmanEncode, huffmanDecode],
+    ["LZSS", lzssEncode, lzssDecode],
+    ["LZW", lzwEncode, lzwDecode],
+    ["BWT+MTF", bwtEncode, bwtDecode],
+  ] as const;
+
+  for (const [caseName, input] of CASES) {
+    for (const [algo, encode, decode] of codecs) {
+      const encoded = encode(input);
+      const decoded = decode(encoded);
+      assert.deepEqual(decoded, input, `${algo} round-trip failed for ${caseName}`);
+    }
+  }
+});
+
+test("runAll verifies lossless flag and deflateSweep covers levels 1..9", () => {
+  const sample = enc("Compression lab benchmark text! ".repeat(80));
+  const results = runAll(sample);
+  assert.equal(results.length, 6);
+  for (const r of results) {
+    assert.equal(r.lossless, true, `${r.algo} should verify lossless`);
+  }
+  const sweep = deflateSweep(sample);
+  assert.equal(sweep.length, 9);
+  assert.equal(sweep[0].level, 1);
+  assert.equal(sweep[8].level, 9);
+  assert.ok(sweep[8].size <= sweep[0].size);
+});
+
+test("decompressByName restores lab extensions", () => {
+  const src = enc("Hello Compression Lab! ".repeat(20));
+  for (const r of runAll(src)) {
+    const restored = decompressByName(r.data, `sample.txt.${r.ext}`);
+    assert.deepEqual(restored.data, src);
+    assert.equal(restored.suggestedName, "sample.txt");
+  }
+});
+
+test("lzssInspect finds back-references on repeated text", () => {
+  const src = enc("ABRACADABRA ABRACADABRA ABRACADABRA");
+  const tokens = lzssInspect(src);
+  assert.ok(tokens.some((t) => t.type === "match"));
+});
+
+test("entropy and detectType classify inputs accurately", () => {
+  const single = enc("aaaa");
+  assert.equal(entropy(countFreq(single), single.length), 0);
+  assert.equal(detectType("doc.epub", new Uint8Array([0x50, 0x4b, 0x03, 0x04])).category, "Ebook");
+  assert.equal(detectType("stream.lzw", new Uint8Array([1, 2, 3])).category, "Compressed");
+});
+
+test("minifyMarkup strips comments/whitespace while protecting pre, code, script, and style", () => {
+  const html = `
+    <!-- remove me -->
+    <div>
+      <p> Hello   world </p>
+      <pre>  line 1
+    line 2  </pre>
+      <script>
+        const x = "  keep   spaces  ";
+      </script>
+      <style>
+        .a   { color:   red; }
+      </style>
+    </div>
+  `;
+  const min = minifyMarkup(html);
+  assert.ok(!min.includes("remove me"));
+  assert.ok(min.includes("<pre>  line 1\n    line 2  </pre>"));
+  assert.ok(min.includes('const x = "  keep   spaces  ";'));
+  assert.ok(min.includes(".a   { color:   red; }"));
+  assert.ok(min.includes("<div><p> Hello world </p>"));
+});

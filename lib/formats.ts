@@ -1,6 +1,7 @@
 // Format-aware compression using real libraries (all run in the browser).
 import type { ZipOptions, Zippable } from "fflate";
 import UPNG from "upng-js";
+import { minifyMarkup } from "@/lib/markup";
 
 export type Kind =
   | "image"
@@ -174,8 +175,9 @@ async function code(kind: Kind, f: Item): Promise<Out> {
     const { optimize } = await import("svgo/browser");
     out = optimize(src, { multipass: true }).data; mime = "image/svg+xml"; note = "Optimised with svgo.";
   } else {
-    out = src.replace(/<!--[\s\S]*?-->/g, "").replace(/>\s+</g, "><").replace(/\s{2,}/g, " ").trim();
-    mime = "text/html"; note = "Comments and extra whitespace removed (pre/script blocks are not protected).";
+    out = minifyMarkup(src);
+    mime = "text/html";
+    note = "Comments and extra whitespace removed safely (pre, code, textarea, script, style, and CDATA preserved).";
   }
   const data = bytes(out);
   return { data, ext: e, mime, note, previewUrl: kind === "svg" ? url(data, mime) : undefined, origUrl: kind === "svg" ? url(f.bytes, mime) : undefined };
