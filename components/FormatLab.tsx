@@ -33,6 +33,7 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
   const [customPresets, setCustomPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [activeAudio, setActiveAudio] = useState<"orig" | "comp">("comp");
+  const [presetOpen, setPresetOpen] = useState(true);
   const requestId = useRef(0);
   const lastSize = useRef<number | null>(null);
 
@@ -152,32 +153,45 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
       </div>
 
       <div className="preset-bar">
+        <button
+          type="button"
+          className="chip"
+          onClick={() => setPresetOpen((o) => !o)}
+          aria-label={presetOpen ? "Collapse presets" : "Expand presets"}
+          style={{ padding: "0.15rem 0.5rem", fontSize: "0.6rem", marginRight: "0.5rem" }}
+        >
+          {presetOpen ? "▾" : "▸"}
+        </button>
         <span className="lbl">Presets</span>
-        <div className="preset-chips">
-          {BUILTIN_PRESETS.map((p) => (
-            <button key={p.name} type="button" className="chip" onClick={() => applyPreset(p)}>
-              {p.name}
-            </button>
-          ))}
-          {customPresets.map((p) => (
-            <span key={p.name} className="preset-custom">
-              <button type="button" className="chip" onClick={() => applyPreset(p)}>{p.name}</button>
-              <button type="button" className="chip preset-del" onClick={() => deletePreset(p.name)} aria-label={`Delete preset ${p.name}`}>×</button>
-            </span>
-          ))}
-        </div>
-        <div className="preset-save">
-          <input
-            type="text"
-            value={presetName}
-            onChange={(e) => setPresetName(e.target.value)}
-            placeholder="Preset name"
-            aria-label="New preset name"
-          />
-          <button type="button" className="chip" onClick={savePreset} disabled={!presetName.trim()}>
-            Save preset
-          </button>
-        </div>
+        {presetOpen && (
+          <>
+            <div className="preset-chips">
+              {BUILTIN_PRESETS.map((p) => (
+                <button key={p.name} type="button" className="chip" onClick={() => applyPreset(p)}>
+                  {p.name}
+                </button>
+              ))}
+              {customPresets.map((p) => (
+                <span key={p.name} className="preset-custom">
+                  <button type="button" className="chip" onClick={() => applyPreset(p)}>{p.name}</button>
+                  <button type="button" className="chip preset-del" onClick={() => deletePreset(p.name)} aria-label={`Delete preset ${p.name}`}>×</button>
+                </span>
+              ))}
+            </div>
+            <div className="preset-save">
+              <input
+                type="text"
+                value={presetName}
+                onChange={(e) => setPresetName(e.target.value)}
+                placeholder="Preset name"
+                aria-label="New preset name"
+              />
+              <button type="button" className="chip" onClick={savePreset} disabled={!presetName.trim()}>
+                Save preset
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="opts">
