@@ -571,6 +571,78 @@ export function bwtDecode(src: Uint8Array): Uint8Array {
   return out;
 }
 
+export interface BwtStagePreview {
+  sampleLength: number;
+  rotations: { row: string; lastChar: string; isPrimary: boolean }[];
+  lastColumn: string;
+  primary: number;
+  mtf: number[];
+  rlePairs: { count: number; value: number }[];
+  fullSliceZeroPct: number;
+}
+
+/** Stage-by-stage BWT -> MTF -> RLE preview for the interactive visualizer. */
+export function bwtInspect(src: Uint8Array, maxBytes = 20): BwtStagePreview {
+  const sample = src.subarray(0, Math.min(src.length, maxBytes));
+  const m = sample.length;
+  const charOf = (b: number) => (b >= 32 && b < 127 ? String.fromCharCode(b) : "·");
+
+  let rotations: { row: string; lastChar: string; isPrimary: boolean }[] = [];
+  let primary = 0;
+  let lastColumn = "";
+  let mtf: number[] = [];
+  let rlePairs: { count: number; value: number }[] = [];
+
+  if (m > 0) {
+    const indices = Array.from({ length: m }, (_, i) => i);
+    indices.sort((a, b) => {
+      for (let k = 0; k < m; k++) {
+        const va = sample[(a + k) % m];
+        const vb = sample[(b + k) % m];
+        if (va !== vb) return va - vb;
+      }
+      return 0;
+    });
+    const lastBytes = new Uint8Array(m);
+    rotations = indices.map((idx, rowIdx) => {
+      if (idx === 0) primary = rowIdx;
+      let row = "";
+      for (let k = 0; k < m; k++) row += charOf(sample[(idx + k) % m]);
+      const lastB = sample[(idx + m - 1) % m];
+      lastBytes[rowIdx] = lastB;
+      return { row, lastChar: charOf(lastB), isPrimary: idx === 0 };
+    });
+    lastColumn = Array.from(lastBytes, charOf).join("");
+    const mtfBytes = mtfEncode(lastBytes);
+    mtf = Array.from(mtfBytes);
+    const rle = rleEncode(mtfBytes);
+    for (let i = 0; i < rle.length; i += 2) {
+      rlePairs.push({ count: rle[i], value: rle[i + 1] });
+    }
+  }
+
+  // Also measure zero concentration across up to 4 KB
+  const big = src.subarray(0, Math.min(src.length, 4096));
+  let zeroPct = 0;
+  if (big.length > 0) {
+    const { transformed } = bwtForwardBlock(big);
+    const bigMtf = mtfEncode(transformed);
+    let zeros = 0;
+    for (let i = 0; i < bigMtf.length; i++) if (bigMtf[i] === 0) zeros++;
+    zeroPct = (zeros / bigMtf.length) * 100;
+  }
+
+  return {
+    sampleLength: m,
+    rotations,
+    lastColumn,
+    primary,
+    mtf,
+    rlePairs,
+    fullSliceZeroPct: zeroPct,
+  };
+}
+
 /* ---------- Deflate sweep (levels 1..9) ---------- */
 export function deflateSweep(src: Uint8Array): DeflateLevelPoint[] {
   const pts: DeflateLevelPoint[] = [];

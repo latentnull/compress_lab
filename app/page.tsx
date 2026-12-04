@@ -10,6 +10,7 @@ import HuffmanTree from "@/components/HuffmanTree";
 import FormatLab from "@/components/FormatLab";
 import FitTitle from "@/components/FitTitle";
 import LzssVisualizer from "@/components/LzssVisualizer";
+import BwtVisualizer from "@/components/BwtVisualizer";
 import ByteInspector from "@/components/ByteInspector";
 import DecompressInspector, { isInspectableArchive } from "@/components/DecompressInspector";
 import ReportExporter from "@/components/ReportExporter";
@@ -316,6 +317,8 @@ export default function Home() {
             )}
 
             <LzssVisualizer bytes={data.bytes} tokens={data.lzssTokens} />
+
+            <BwtVisualizer bytes={data.bytes} />
           </>
         )}
       </div>

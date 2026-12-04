@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   bwtDecode,
   bwtEncode,
+  bwtInspect,
   countFreq,
   decompressByName,
   deflateSweep,
@@ -88,6 +89,14 @@ test("lzssInspect finds back-references on repeated text", () => {
   const src = enc("ABRACADABRA ABRACADABRA ABRACADABRA");
   const tokens = lzssInspect(src);
   assert.ok(tokens.some((t) => t.type === "match"));
+});
+
+test("bwtInspect exposes sorted rotations, MTF indices, and RLE pairs", () => {
+  const stage = bwtInspect(enc("ABRACADABRA"), 11);
+  assert.equal(stage.sampleLength, 11);
+  assert.equal(stage.rotations.length, 11);
+  assert.equal(stage.mtf.length, 11);
+  assert.ok(stage.rlePairs.length > 0);
 });
 
 test("entropy and detectType classify inputs accurately", () => {
