@@ -11,6 +11,7 @@ import FormatLab from "@/components/FormatLab";
 import FitTitle from "@/components/FitTitle";
 import LzssVisualizer from "@/components/LzssVisualizer";
 import BwtVisualizer from "@/components/BwtVisualizer";
+import CompareTwoFiles from "@/components/CompareTwoFiles";
 import ByteInspector from "@/components/ByteInspector";
 import DecompressInspector, { isInspectableArchive } from "@/components/DecompressInspector";
 import ReportExporter from "@/components/ReportExporter";
@@ -35,6 +36,7 @@ export default function Home() {
   const [progress, setProgress] = useState<ProgressInfo>({ stage: "Starting", pct: 0 });
   const [error, setError] = useState("");
   const [text, setText] = useState("");
+  const [liveText, setLiveText] = useState(true);
   const [drag, setDrag] = useState(false);
   const [multi, setMulti] = useState<Item[] | null>(null);
   const [streamFile, setStreamFile] = useState<File | null>(null);
@@ -46,6 +48,15 @@ export default function Home() {
   useEffect(() => {
     return () => { abortRef.current?.abort(); };
   }, []);
+
+  useEffect(() => {
+    if (!liveText || !text) return;
+    const timer = window.setTimeout(() => {
+      void process(enc(text), "live-text.txt");
+    }, 260);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, liveText]);
 
   const formatFiles = useMemo(
     () => (data ? [{ name: data.name, bytes: data.bytes }] : []),
@@ -186,9 +197,15 @@ export default function Home() {
           ))}
         </div>
         <div>
-          <div className="sec-head"><h2 className="glitch">Text input</h2></div>
+          <div className="sec-head">
+            <h2 className="glitch">Text input</h2>
+            <label className="check lbl">
+              <input type="checkbox" checked={liveText} onChange={(e) => setLiveText(e.target.checked)} />
+              Live update
+            </label>
+          </div>
           <div className="txt-box">
-            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Paste text" />
+            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Type or paste text to see compression update live" />
             <button className="pill dark" disabled={!text} onClick={() => { void process(enc(text), "typed-text.txt"); }}>Compress text</button>
           </div>
         </div>
@@ -319,6 +336,8 @@ export default function Home() {
             <LzssVisualizer bytes={data.bytes} tokens={data.lzssTokens} />
 
             <BwtVisualizer bytes={data.bytes} />
+
+            <CompareTwoFiles key={`${data.name}:${data.size}`} primary={data} />
           </>
         )}
       </div>

@@ -29,6 +29,8 @@ h2 { font-size: clamp(1.8rem, 3vw, 4rem); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .mono, .lbl { font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .lbl { color: var(--mut); }
+.check.lbl { display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; }
+.check.lbl input { accent-color: var(--blue); width: 0.9rem; height: 0.9rem; }
 
 .frame { width: 100%; min-height: 100vh; position: relative; }
 .wrap { display: block; width: 100%; }
