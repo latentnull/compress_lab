@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtBytes } from "@/lib/analyze";
-import { FormatResult, Item, KINDS, Kind, Opts, compressFormat, defaultOpts, kindOf } from "@/lib/formats";
+import { FormatResult, Item, KINDS, Kind, Opts, TEXT_MAX_LEVEL, compressFormat, defaultOpts, kindOf } from "@/lib/formats";
 import ImageCompareSlider from "@/components/ImageCompareSlider";
 import { toast } from "@/components/Toast";
 
@@ -12,9 +12,12 @@ interface Preset {
 }
 
 const BUILTIN_PRESETS: Preset[] = [
-  { name: "Web balanced", builtin: true, opts: { imageFormat: "webp", quality: 75, colors: 64, maxWidth: 1600, bitrate: 128, level: 9, stripMeta: true, optimizeEntries: true } },
-  { name: "Max shrink", builtin: true, opts: { imageFormat: "webp", quality: 50, colors: 32, maxWidth: 1200, bitrate: 64, level: 9, stripMeta: true, optimizeEntries: true } },
-  { name: "Lossless / high", builtin: true, opts: { imageFormat: "png", quality: 95, colors: 256, maxWidth: 0, bitrate: 192, level: 9, stripMeta: false, optimizeEntries: false } },
+  { name: "Web balanced", builtin: true, opts: { imageFormat: "webp", quality: 75, colors: 64, maxWidth: 1600, bitrate: 96, level: 9, stripMeta: true, optimizeEntries: true,
+    textCodec: "brotli", audioCodec: "opus", videoCodec: "avc", videoBitrate: 1500, fontFormat: "woff2", pdfEngine: "ghostscript", gsPreset: "ebook", quantizeMesh: true } },
+  { name: "Max shrink", builtin: true, opts: { imageFormat: "avif", quality: 50, colors: 32, maxWidth: 1200, bitrate: 48, level: 11, stripMeta: true, optimizeEntries: true,
+    textCodec: "brotli", audioCodec: "opus", videoCodec: "av1", videoBitrate: 700, fontFormat: "woff2", pdfEngine: "ghostscript", gsPreset: "screen", quantizeMesh: true } },
+  { name: "Lossless / high", builtin: true, opts: { imageFormat: "png", quality: 95, colors: 256, maxWidth: 0, bitrate: 192, level: 9, stripMeta: false, optimizeEntries: false,
+    textCodec: "zstd", audioCodec: "opus", videoCodec: "avc", videoBitrate: 5000, fontFormat: "woff2", pdfEngine: "ghostscript", gsPreset: "prepress", quantizeMesh: false } },
 ];
 
 const PRESET_KEY = "lab-format-presets-v1";
@@ -35,6 +38,7 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
   const [activeAudio, setActiveAudio] = useState<"orig" | "comp">("comp");
   const [presetOpen, setPresetOpen] = useState(true);
   const [flash, setFlash] = useState(false);
+  const [pct, setPct] = useState<number | null>(null);
   const requestId = useRef(0);
   const lastSize = useRef<number | null>(null);
 
@@ -57,7 +61,8 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
 
   const set = (p: Partial<Opts>) => {
     requestId.current += 1;
-    setBusy(true);
+    setBusy(kind !== "video");
+    setPct(null);
     setErr("");
     setRes(null);
     setO((current) => ({ ...current, ...p }));
@@ -92,8 +97,9 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
     const id = ++requestId.current;
     setBusy(true);
     setErr("");
+    setPct(kind === "video" ? 0 : null);
     try {
-      const next = await compressFormat(kind, files, options);
+      const next = await compressFormat(kind, files, options, (p) => { if (id === requestId.current) setPct(p); });
       if (id !== requestId.current) {
         if (next.origUrl) URL.revokeObjectURL(next.origUrl);
         if (next.previewUrl) URL.revokeObjectURL(next.previewUrl);
@@ -105,7 +111,7 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
     } catch (e) {
       if (id === requestId.current) setErr(e instanceof Error ? e.message : String(e));
     } finally {
-      if (id === requestId.current) setBusy(false);
+      if (id === requestId.current) { setBusy(false); setPct(null); }
     }
   }, [files, kind, o]);
 
@@ -115,8 +121,9 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
     setPreviousSize(null);
   }, [files]);
 
+  // Everything previews live except video, which can take minutes: that runs only from the button.
   useEffect(() => {
-    if (!kind) return;
+    if (!kind || kind === "video") return;
     const timer = setTimeout(() => { void run(o); }, 250);
     return () => clearTimeout(timer);
   }, [kind, o, run]);
@@ -206,7 +213,8 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
         {kind === "image" && (<>
           <label>Output format
             <select value={o.imageFormat} onChange={(e) => set({ imageFormat: e.target.value as Opts["imageFormat"] })}>
-              <option value="webp">WebP</option><option value="jpeg">JPEG</option><option value="png">PNG (palette)</option>
+              <option value="webp">WebP (libwebp)</option><option value="avif">AVIF (libavif)</option><option value="jxl">JPEG XL (libjxl)</option>
+              <option value="jpeg">JPEG (MozJPEG)</option><option value="png">PNG (OxiPNG)</option>
             </select>
           </label>
           {o.imageFormat === "png" ? (
@@ -214,7 +222,7 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
               <input type="range" min={2} max={256} step={2} value={o.colors} onChange={(e) => set({ colors: +e.target.value })} />
             </label>
           ) : (
-            <label>Quality: {o.quality}
+            <label>Quality: {o.quality}{o.quality >= 100 && o.imageFormat !== "jpeg" ? " (lossless)" : ""}
               <input type="range" min={10} max={100} value={o.quality} onChange={(e) => set({ quality: +e.target.value })} />
             </label>
           )}
@@ -230,7 +238,24 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
             <input type="range" min={2} max={256} step={2} value={o.colors} onChange={(e) => set({ colors: +e.target.value })} />
           </label>
         )}
-        {kind === "pdf" && (<>
+        {(kind === "pdf" || kind === "eps") && (<>
+          {kind === "pdf" && (
+            <label>Engine
+              <select value={o.pdfEngine} onChange={(e) => set({ pdfEngine: e.target.value as Opts["pdfEngine"] })}>
+                <option value="ghostscript">Ghostscript (re-distil)</option><option value="pdf-lib">pdf-lib (light touch)</option>
+              </select>
+            </label>
+          )}
+          {(kind === "eps" || o.pdfEngine === "ghostscript") && (
+            <label>Ghostscript preset
+              <select value={o.gsPreset} onChange={(e) => set({ gsPreset: e.target.value as Opts["gsPreset"] })}>
+                <option value="screen">Screen, 72 dpi</option><option value="ebook">Ebook, 150 dpi</option>
+                <option value="printer">Printer, 300 dpi</option><option value="prepress">Prepress, 300 dpi, colour kept</option>
+              </select>
+            </label>
+          )}
+        </>)}
+        {kind === "pdf" && o.pdfEngine === "pdf-lib" && (<>
           <label className="check"><input type="checkbox" checked={o.stripMeta} onChange={(e) => set({ stripMeta: e.target.checked })} /> Remove metadata (title, author, producer)</label>
           <label className="check"><input type="checkbox" checked={o.optimizeEntries} onChange={(e) => set({ optimizeEntries: e.target.checked })} /> Recompress embedded JPEG images</label>
           {o.optimizeEntries && (
@@ -239,16 +264,72 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
             </label>
           )}
         </>)}
-        {kind === "audio" && (
-          <label>MP3 bitrate
+        {kind === "audio" && (<>
+          <label>Codec
+            <select value={o.audioCodec} onChange={(e) => set({ audioCodec: e.target.value as Opts["audioCodec"] })}>
+              <option value="opus">Opus (.opus)</option><option value="mp3">MP3 (lamejs)</option>
+            </select>
+          </label>
+          <label>Bitrate
             <select value={o.bitrate} onChange={(e) => set({ bitrate: +e.target.value })}>
-              {[64, 96, 128, 192].map((b) => <option key={b} value={b}>{b} kbps</option>)}
+              {(o.audioCodec === "opus" ? [24, 32, 48, 64, 96, 128] : [64, 96, 128, 192]).map((b) => <option key={b} value={b}>{b} kbps</option>)}
+              {o.audioCodec === "opus" && ![24, 32, 48, 64, 96, 128].includes(o.bitrate) && <option value={o.bitrate}>{o.bitrate} kbps</option>}
+              {o.audioCodec === "mp3" && ![64, 96, 128, 192].includes(o.bitrate) && <option value={o.bitrate}>{o.bitrate} kbps</option>}
+            </select>
+          </label>
+        </>)}
+        {kind === "video" && (<>
+          <label>Codec
+            <select value={o.videoCodec} onChange={(e) => set({ videoCodec: e.target.value as Opts["videoCodec"] })}>
+              <option value="avc">H.264 in MP4</option><option value="vp9">VP9 in WebM</option><option value="av1">AV1 in WebM</option>
+            </select>
+          </label>
+          <label>Video bitrate
+            <select value={o.videoBitrate} onChange={(e) => set({ videoBitrate: +e.target.value })}>
+              {[500, 700, 1000, 1500, 2500, 4000, 6000].map((b) => <option key={b} value={b}>{b >= 1000 ? `${b / 1000} Mbps` : `${b} kbps`}</option>)}
+              {![500, 700, 1000, 1500, 2500, 4000, 6000].includes(o.videoBitrate) && <option value={o.videoBitrate}>{o.videoBitrate} kbps</option>}
+            </select>
+          </label>
+          <label>Max width
+            <select value={o.maxWidth} onChange={(e) => set({ maxWidth: +e.target.value })}>
+              <option value={0}>Original</option><option value={1920}>1920 px</option><option value={1280}>1280 px</option>
+              <option value={854}>854 px</option><option value={640}>640 px</option>
+            </select>
+          </label>
+        </>)}
+        {kind === "font" && (
+          <label>Output
+            <select value={o.fontFormat} onChange={(e) => set({ fontFormat: e.target.value as Opts["fontFormat"] })}>
+              <option value="woff2">WOFF2 (Brotli + transforms)</option><option value="woff">WOFF 1.0 (zlib)</option>
             </select>
           </label>
         )}
-        {(kind === "zip" || kind === "text" || kind === "container" || kind === "font") && (
-          <label>{kind === "text" ? "GZIP level" : kind === "font" ? "Zlib level" : "Deflate level"}: {o.level}
-            <input type="range" min={1} max={9} value={o.level} onChange={(e) => set({ level: +e.target.value })} />
+        {kind === "mesh" && (<>
+          {files.some((f) => /\.stl$/i.test(f.name)) && (
+            <label>Output
+              <select value={o.meshOutput} onChange={(e) => set({ meshOutput: e.target.value as Opts["meshOutput"] })}>
+                <option value="glb">GLB with meshopt</option><option value="stl">Binary STL</option>
+              </select>
+            </label>
+          )}
+          <label className="check"><input type="checkbox" checked={o.quantizeMesh} onChange={(e) => set({ quantizeMesh: e.target.checked })} /> Quantise vertex data (smaller, tiny precision loss)</label>
+        </>)}
+        {kind === "text" && (<>
+          <label>Codec
+            <select value={o.textCodec} onChange={(e) => {
+              const c = e.target.value as Opts["textCodec"];
+              set({ textCodec: c, level: c === "zstd" ? 19 : TEXT_MAX_LEVEL[c] });
+            }}>
+              <option value="brotli">Brotli (.br)</option><option value="zstd">Zstandard (.zst)</option><option value="gzip">GZIP (.gz)</option>
+            </select>
+          </label>
+          <label>{o.textCodec === "brotli" ? "Quality" : "Level"}: {Math.min(o.level, TEXT_MAX_LEVEL[o.textCodec])}
+            <input type="range" min={1} max={TEXT_MAX_LEVEL[o.textCodec]} value={Math.min(o.level, TEXT_MAX_LEVEL[o.textCodec])} onChange={(e) => set({ level: +e.target.value })} />
+          </label>
+        </>)}
+        {(kind === "zip" || kind === "container" || (kind === "font" && o.fontFormat === "woff")) && (
+          <label>{kind === "font" ? "Zlib level" : "Deflate level"}: {Math.min(9, o.level)}
+            <input type="range" min={1} max={9} value={Math.min(9, o.level)} onChange={(e) => set({ level: +e.target.value })} />
           </label>
         )}
         {(kind === "zip" || kind === "container") && (
@@ -264,8 +345,16 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
             )}
           </>
         )}
-        <button className="pill dark" onClick={() => { void run(); }} disabled={busy}>{busy ? "Updating…" : kind === "zip" ? "Create ZIP" : kind === "container" ? "Repackage" : "Compress"}</button>
+        <button className="pill dark" onClick={() => { void run(); }} disabled={busy}>{busy ? (pct !== null ? `Encoding ${Math.round(pct * 100)}%` : "Updating…") : kind === "zip" ? "Create ZIP" : kind === "container" ? "Repackage" : kind === "video" ? "Encode video" : "Compress"}</button>
       </div>
+      {busy && pct !== null && (
+        <div className="fl-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)} aria-label="Video encoding progress">
+          <i style={{ transform: `scaleX(${pct})` }} />
+        </div>
+      )}
+      {kind === "video" && !res && !busy && !err && (
+        <p className="note">Video encoding runs on your GPU or CPU through WebCodecs and can take a while, so it starts only when you press Encode video.</p>
+      )}
       {err && <p className="error" role="alert">{err}</p>}
       {res && (
         <div className="fresult">
@@ -316,7 +405,7 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
                   className={"chip" + (activeAudio === "comp" ? " on" : "")}
                   onClick={() => setActiveAudio("comp")}
                 >
-                  B · MP3 {o.bitrate} kbps ({fmtBytes(res.data.length)})
+                  B · {res.ext === "opus" ? "Opus" : "MP3"} {o.bitrate} kbps ({fmtBytes(res.data.length)})
                 </button>
               </div>
               <audio
@@ -324,6 +413,25 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
                 controls
                 src={activeAudio === "orig" ? res.origUrl : res.previewUrl}
                 className="audio-player"
+              />
+            </div>
+          )}
+          {kind === "video" && res.origUrl && res.previewUrl && (
+            <div className="audio-ab">
+              <div className="compare-tabs">
+                <button type="button" className={"chip" + (activeAudio === "orig" ? " on" : "")} onClick={() => setActiveAudio("orig")}>
+                  A · Original ({fmtBytes(total)})
+                </button>
+                <button type="button" className={"chip" + (activeAudio === "comp" ? " on" : "")} onClick={() => setActiveAudio("comp")}>
+                  B · {res.ext.toUpperCase()} ({fmtBytes(res.data.length)})
+                </button>
+              </div>
+              <video
+                key={activeAudio === "orig" ? res.origUrl : res.previewUrl}
+                controls
+                playsInline
+                src={activeAudio === "orig" ? res.origUrl : res.previewUrl}
+                className="video-player"
               />
             </div>
           )}

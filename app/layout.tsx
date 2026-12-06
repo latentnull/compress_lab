@@ -1,11 +1,13 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
+import Link from "next/link";
 import { Anton, Inter, JetBrains_Mono } from "next/font/google";
 import CursorField from "@/components/CursorField";
 import Loader from "@/components/Loader";
 import Dock from "@/components/Dock";
 import ServiceWorkerReg from "@/components/ServiceWorkerReg";
 import Toast from "@/components/Toast";
+import StatusRail from "@/components/StatusRail";
 import { LabProvider } from "@/lib/labStore";
 
 const anton = Anton({ weight: "400", subsets: ["latin"], variable: "--font-anton", display: "swap" });
@@ -39,10 +41,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Loader />
         <LabProvider>
           <Dock />
-          <div className="frame">{children}</div>
+          <div className="frame">
+            <StatusRail />
+            {children}
+          </div>
           <footer className="foot">
             <span>File Compression Lab</span>
-            <span>RLE, Huffman, LZSS, LZW, BWT+MTF, Deflate and GZIP. Runs in your browser; files never leave it.</span>
+            <span>RLE, Huffman, LZSS, LZW, BWT+MTF, Deflate, Brotli and Zstandard, plus the format codecs credited on the <Link href="/methods">Methods</Link> tab. Runs in your browser; files never leave it.</span>
           </footer>
         </LabProvider>
         <Toast />

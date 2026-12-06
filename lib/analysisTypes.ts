@@ -1,6 +1,7 @@
 import {
   AlgoName,
   AlgoResult,
+  Codec,
   DeflateLevelPoint,
   HNode,
   HuffmanStep,
@@ -48,6 +49,7 @@ export function performAnalysis(
   bytes: Uint8Array,
   name: string,
   onProgress?: (p: ProgressInfo) => void,
+  extraCodecs: Codec[] = [],
 ): AnalysisPayload {
   onProgress?.({ stage: "Counting byte frequencies", pct: 5 });
   const freq = countFreq(bytes);
@@ -71,7 +73,7 @@ export function performAnalysis(
       stage: `Running ${algo}`,
       pct: Math.round(12 + (idx / total) * 66),
     });
-  });
+  }, extraCodecs);
 
   onProgress?.({ stage: "Sweeping Deflate levels 1–9", pct: 84 });
   const sweep = deflateSweep(bytes);

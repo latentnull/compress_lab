@@ -1,6 +1,6 @@
-const CACHE_NAME = "compression-lab-v4";
+const CACHE_NAME = "compression-lab-v5";
 const RUNTIME_CACHE = "compression-lab-runtime-v1";
-const PAGES = ["/", "/results", "/visualize", "/formats", "/restore", "/compare"];
+const PAGES = ["/", "/results", "/visualize", "/formats", "/restore", "/compare", "/methods"];
 const PRECACHE = [...PAGES, "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

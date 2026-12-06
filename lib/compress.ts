@@ -2,7 +2,10 @@
 import { deflateSync, gunzipSync, inflateSync } from "fflate";
 import type { DeflateOptions } from "fflate";
 
-export type AlgoName = "RLE" | "Huffman" | "LZSS" | "LZW" | "BWT+MTF" | "Deflate";
+export type AlgoName = "RLE" | "Huffman" | "LZSS" | "LZW" | "BWT+MTF" | "Deflate" | "Brotli" | "Zstandard";
+
+/** A codec that can join the benchmark. Brotli and Zstandard are WebAssembly codecs supplied by the worker. */
+export interface Codec { algo: AlgoName; ext: string; enc: (s: Uint8Array) => Uint8Array; dec: (d: Uint8Array) => Uint8Array }
 
 export interface HNode {
   id: number;
@@ -673,7 +676,7 @@ export interface AlgoResult {
   ratio: number; saved: number; encMs: number; decMs: number; lossless: boolean;
 }
 
-const ALGOS = [
+const ALGOS: Codec[] = [
   { algo: "RLE" as AlgoName, ext: "rle", enc: rleEncode, dec: rleDecode },
   { algo: "Huffman" as AlgoName, ext: "huf", enc: huffmanEncode, dec: huffmanDecode },
   { algo: "LZSS" as AlgoName, ext: "lzss", enc: lzssEncode, dec: lzssDecode },
@@ -692,9 +695,11 @@ function same(a: Uint8Array, b: Uint8Array) {
 export function runAll(
   src: Uint8Array,
   onProgress?: (algo: AlgoName, index: number, total: number) => void,
+  extra: Codec[] = [],
 ): AlgoResult[] {
-  return ALGOS.map(({ algo, ext, enc, dec }, index) => {
-    onProgress?.(algo, index, ALGOS.length);
+  const all = [...ALGOS, ...extra];
+  return all.map(({ algo, ext, enc, dec }, index) => {
+    onProgress?.(algo, index, all.length);
     let t = performance.now();
     const data = enc(src);
     const encMs = performance.now() - t;
@@ -719,7 +724,7 @@ export interface DecompressResult {
 
 export function isCompressedName(name: string): boolean {
   const ext = (name.split(".").pop() || "").toLowerCase();
-  return ["rle", "huf", "lzss", "lzw", "bwt", "deflate", "gz"].includes(ext);
+  return ["rle", "huf", "lzss", "lzw", "bwt", "deflate", "gz", "br", "zst"].includes(ext);
 }
 
 export function decompressByName(bytes: Uint8Array, name: string): DecompressResult {

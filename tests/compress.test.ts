@@ -20,7 +20,8 @@ import {
 } from "../lib/compress";
 import { detectType, entropy } from "../lib/analyze";
 import { minifyMarkup } from "../lib/markup";
-import { sfntToWoff } from "../lib/fontWoff";
+import { sfntToWoff, woffToSfnt } from "../lib/fontWoff";
+import { parseStl, writeBinaryStl } from "../lib/stl";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -147,4 +148,53 @@ test("sfntToWoff packages a minimal TTF sfnt into a valid WOFF 1.0 header", () =
   assert.equal(tables, 1);
   assert.equal(compressedTables, 1);
   assert.ok(woff.length < raw.length);
+});
+
+test("woffToSfnt restores the exact table bytes packed by sfntToWoff", () => {
+  const tableA = new Uint8Array(300).fill(0x42);
+  const tableB = Uint8Array.from({ length: 64 }, (_, i) => (i * 37) & 0xff);
+  const raw = new Uint8Array(12 + 32 + 300 + 64);
+  const dv = new DataView(raw.buffer);
+  dv.setUint32(0, 0x00010000);
+  dv.setUint16(4, 2);
+  dv.setUint32(12, 0x676c7966); dv.setUint32(16, 1); dv.setUint32(20, 44); dv.setUint32(24, 300); // 'glyf'
+  dv.setUint32(28, 0x68656164); dv.setUint32(32, 2); dv.setUint32(36, 344); dv.setUint32(40, 64); // 'head'
+  raw.set(tableA, 44);
+  raw.set(tableB, 344);
+
+  const sfnt = woffToSfnt(sfntToWoff(raw, 9).woff);
+  const sv = new DataView(sfnt.buffer, sfnt.byteOffset, sfnt.byteLength);
+  assert.equal(sv.getUint32(0), 0x00010000);
+  assert.equal(sv.getUint16(4), 2);
+  const tables = new Map<number, Uint8Array>();
+  for (let i = 0; i < 2; i++) {
+    const b = 12 + i * 16;
+    tables.set(sv.getUint32(b), sfnt.subarray(sv.getUint32(b + 8), sv.getUint32(b + 8) + sv.getUint32(b + 12)));
+  }
+  assert.deepEqual(tables.get(0x676c7966), tableA);
+  assert.deepEqual(tables.get(0x68656164), tableB);
+});
+
+test("STL: ASCII parses to triangles and round-trips through binary STL", () => {
+  const ascii = `solid t
+facet normal 0 0 1
+ outer loop
+  vertex 0 0 0
+  vertex 1 0 0
+  vertex 0 1 0
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+  vertex 1 0 0
+  vertex 1 1 0
+  vertex 0 1 0
+ endloop
+endfacet
+endsolid t`;
+  const { positions } = parseStl(enc(ascii));
+  assert.equal(positions.length, 18);
+  const bin = writeBinaryStl(positions);
+  assert.equal(bin.length, 84 + 2 * 50);
+  assert.deepEqual(parseStl(bin).positions, positions);
 });

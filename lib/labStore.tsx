@@ -10,6 +10,8 @@ import { STREAM_MAX } from "@/components/StreamCompressor";
 import type { Item } from "@/lib/formats";
 
 export const MAX = 25 * 1024 * 1024;
+/** Kept in step with VIDEO_EXTS in lib/formats (not imported, to keep codec code out of the shell bundle). */
+const VIDEO_EXTS = ["mp4", "mov", "m4v", "webm", "mkv"];
 export const enc = (s: string) => new TextEncoder().encode(s);
 
 export const SAMPLES: { label: string; name: string; make: () => Uint8Array }[] = [
@@ -94,6 +96,15 @@ export function LabProvider({ children }: { children: ReactNode }) {
     if (!files.length) return;
     const total = files.reduce((n, f) => n + f.size, 0);
 
+    // A large video goes straight to the video encoder on Formats instead of the byte-level streaming lab.
+    if (files.length === 1 && files[0].size > MAX && VIDEO_EXTS.includes(files[0].name.split(".").pop()?.toLowerCase() ?? "")) {
+      if (files[0].size > STREAM_MAX) { setUploadError("Videos can be up to 500 MB."); return; }
+      const item = { name: files[0].name, bytes: new Uint8Array(await files[0].arrayBuffer()) };
+      cancel();
+      setUploadError(""); setStreamFile(null); setError(""); setData(null); setMulti([item]);
+      router.push("/formats");
+      return;
+    }
     if (files.length === 1 && files[0].size > MAX) {
       if (files[0].size > STREAM_MAX) { setUploadError("Streaming mode handles files up to 500 MB."); return; }
       cancel();

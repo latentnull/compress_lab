@@ -34,7 +34,7 @@ export default function Start() {
       <section className="start-hero">
         <div className="fit-box"><FitTitle lines={["Compression", "Lab"]} dot="." /></div>
         <p className="start-sub">
-          Compare six lossless algorithms on your own file, then watch how each one works.
+          Compare eight lossless algorithms on your own file, then watch how each one works.
           Everything runs in this browser tab.
         </p>
       </section>

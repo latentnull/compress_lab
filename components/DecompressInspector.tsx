@@ -39,12 +39,23 @@ export default function DecompressInspector({
         setEntries(list);
         setMode("archive");
       } else if (isCompressedName(name)) {
-        const res = decompressByName(bytes, name);
+        const ext = (name.split(".").pop() || "").toLowerCase();
+        let res;
+        if (ext === "br" || ext === "zst") {
+          // WebAssembly codecs load only when a Brotli or Zstandard file is opened.
+          const { brotli, zstd } = await import("@/lib/codecs");
+          const t = performance.now();
+          const data = ext === "br" ? (await brotli()).decompress(bytes) : (await zstd()).decompress(bytes);
+          const idx = name.lastIndexOf(".");
+          res = { algo: ext === "br" ? "Brotli" : "Zstandard", data, suggestedName: idx > 0 ? name.slice(0, idx) : `${name}.out`, ms: performance.now() - t };
+        } else {
+          res = decompressByName(bytes, name);
+        }
         setStreamInfo(res);
         setMode("stream");
       } else {
         setMode("idle");
-        setError("Drop a .rle, .huf, .lzss, .lzw, .bwt, .deflate, .gz, or .zip/.cbz/.epub/.docx file to decompress or inspect.");
+        setError("Drop a .rle, .huf, .lzss, .lzw, .bwt, .deflate, .gz, .br, .zst, or .zip/.cbz/.epub/.docx file to decompress or inspect.");
       }
     } catch (e) {
       setMode("idle");
@@ -82,7 +93,7 @@ export default function DecompressInspector({
         <div>
           <h2 className="sub-h">Drop a compressed file or archive</h2>
         </div>
-        <span className="lbl">Supports .rle · .huf · .lzss · .lzw · .bwt · .deflate · .gz · .zip / .epub / .docx</span>
+        <span className="lbl">Supports .rle .huf .lzss .lzw .bwt .deflate .gz .br .zst and .zip, .epub, .docx</span>
       </div>
 
       <label

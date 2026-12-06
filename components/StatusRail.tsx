@@ -25,7 +25,7 @@ export default function StatusRail() {
     label = streamFile.name;
     meta = <>{fmtBytes(streamFile.size)} <span className="rail-mut">streaming mode</span></>;
   } else if (multi) {
-    label = `${multi.length} files`;
+    label = multi.length === 1 ? multi[0].name : `${multi.length} files`;
     meta = <span className="rail-mut">batch in Formats</span>;
   } else if (data) {
     const best = data.results.reduce((a, b) => (b.data.length < a.data.length ? b : a));

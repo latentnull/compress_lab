@@ -16,7 +16,7 @@ export function detectType(name: string, b: Uint8Array): FileInfo {
     ({ category, label, precompressed, tip });
   const done = "Already compressed, so lossless methods gain very little.";
 
-  if (ext === "rle" || ext === "huf" || ext === "lzss" || ext === "lzw" || ext === "bwt" || ext === "deflate")
+  if (["rle", "huf", "lzss", "lzw", "bwt", "deflate", "br", "zst"].includes(ext))
     return mk("Compressed", `${ext.toUpperCase()} lab stream`, true, "Created by Compression Lab. Use the Decompress & Archive Inspector to restore the original file.");
   if (b.length === 0) return mk("Empty", "Empty file", false, "Nothing to compress.");
   if (starts(0x89, 0x50, 0x4e, 0x47)) return mk("Image", "PNG image", true, done + " Smaller files need lossy re-encoding (JPEG/WebP).");

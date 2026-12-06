@@ -19,18 +19,18 @@ interface FormatGroup {
 const GROUPS: FormatGroup[] = [
   {
     name: "Images",
-    description: "Re-encode pixels in your browser.",
+    description: "Re-encode to WebP, AVIF, JPEG XL, MozJPEG or OxiPNG.",
     formats: [
       { id: "JPG", supported: true }, { id: "JPEG", supported: true }, { id: "PNG", supported: true },
-      { id: "WEBP", supported: true }, { id: "GIF", supported: true }, { id: "BMP", supported: true },
-      { id: "TIFF", supported: false, reason: "TIFF decoding is not available in the current browser pipeline." },
-      { id: "AVIF", supported: true }, { id: "HEIC", supported: false, reason: "HEIC needs a separate decoder that is not included." },
+      { id: "WEBP", supported: true }, { id: "AVIF", supported: true }, { id: "JXL", supported: true },
+      { id: "GIF", supported: true }, { id: "BMP", supported: true },
+      { id: "TIFF", supported: true }, { id: "HEIC", supported: true },
       { id: "ICO", supported: true, outputKind: "ico" },
     ],
   },
   {
     name: "Documents",
-    description: "Rewrite PDFs or repackage Office/ODT XML & media containers.",
+    description: "Re-distil PDFs with Ghostscript, or repackage Office/ODT containers.",
     formats: [
       { id: "PDF", supported: true },
       { id: "DOCX", supported: true, outputKind: "container" },
@@ -41,14 +41,14 @@ const GROUPS: FormatGroup[] = [
   },
   {
     name: "Vector",
-    description: "SVG files are optimised without rasterising.",
+    description: "SVG is optimised in place; EPS is converted to a compact PDF.",
     formats: [
-      { id: "SVG", supported: true }, { id: "EPS", supported: false, reason: "EPS needs a PostScript interpreter." },
+      { id: "SVG", supported: true }, { id: "EPS", supported: true, outputKind: "eps" },
     ],
   },
   {
     name: "Code & markup",
-    description: "Minify source or gzip plain text.",
+    description: "Minify source, or pack plain text with Brotli, Zstandard or GZIP.",
     formats: [
       { id: "HTML", supported: true }, { id: "CSS", supported: true }, { id: "JS", supported: true },
       { id: "XML", supported: true }, { id: "JSON", supported: true }, { id: "TXT", supported: true },
@@ -56,7 +56,7 @@ const GROUPS: FormatGroup[] = [
   },
   {
     name: "Audio",
-    description: "MP3 output; decoding depends on browser codec support.",
+    description: "Opus or MP3 output; decoding depends on browser codec support.",
     formats: [
       { id: "MP3", supported: true }, { id: "WAV", supported: true }, { id: "OGG", supported: true },
       { id: "FLAC", supported: true }, { id: "M4A", supported: true }, { id: "AAC", supported: true },
@@ -64,9 +64,10 @@ const GROUPS: FormatGroup[] = [
   },
   {
     name: "Video",
-    description: "Video transcoding needs a codec and muxer not included here.",
+    description: "Transcode to H.264, VP9 or AV1 with the browser's WebCodecs.",
     formats: [
-      { id: "MP4", supported: false, reason: "MP4 transcoding is not available in this browser-only build." },
+      { id: "MP4", supported: true, outputKind: "video" }, { id: "MOV", supported: true, outputKind: "video" },
+      { id: "WEBM", supported: true, outputKind: "video" }, { id: "MKV", supported: true, outputKind: "video" },
     ],
   },
   {
@@ -80,34 +81,40 @@ const GROUPS: FormatGroup[] = [
   },
   {
     name: "Fonts",
-    description: "Compress TTF/OTF sfnt tables into WOFF 1.0.",
+    description: "Convert TTF, OTF or WOFF to WOFF2 (Brotli) or WOFF 1.0.",
     formats: [
       { id: "TTF", supported: true, outputKind: "font" },
       { id: "OTF", supported: true, outputKind: "font" },
-      { id: "WOFF", supported: false, reason: "Already WOFF-compressed." },
-      { id: "WOFF2", supported: false, reason: "WOFF2 Brotli encoder is not included." },
+      { id: "WOFF", supported: true, outputKind: "font" },
+      { id: "WOFF2", supported: true, outputKind: "font" },
     ],
   },
   {
     name: "Ebooks & 3D",
-    description: "Repackage EPUB ebooks; 3D mesh rewriting is not included.",
+    description: "Repackage EPUB; weld and meshopt-compress GLB and STL models.",
     formats: [
       { id: "EPUB", supported: true, outputKind: "container" },
-      { id: "GLB", supported: false, reason: "3D mesh optimisation is not included." },
-      { id: "STL", supported: false, reason: "3D mesh optimisation is not included." },
+      { id: "GLB", supported: true, outputKind: "mesh" },
+      { id: "STL", supported: true, outputKind: "mesh" },
     ],
   },
 ];
 
+/** Video files can be far larger than the 25 MB limit used elsewhere. */
+const VIDEO_MAX = 500 * 1024 * 1024;
+
 const EXTENSIONS: Record<string, string[]> = {
   JPG: ["jpg"], JPEG: ["jpeg"], PNG: ["png"], WEBP: ["webp"], GIF: ["gif"],
-  BMP: ["bmp"], AVIF: ["avif"], ICO: ["ico"], PDF: ["pdf"],
-  TTF: ["ttf"], OTF: ["otf"],
+  BMP: ["bmp"], AVIF: ["avif"], JXL: ["jxl"], TIFF: ["tif", "tiff"], HEIC: ["heic", "heif"],
+  ICO: ["ico"], PDF: ["pdf"], EPS: ["eps", "ps"],
+  TTF: ["ttf"], OTF: ["otf"], WOFF: ["woff"], WOFF2: ["woff2"],
   DOCX: ["docx"], XLSX: ["xlsx"], PPTX: ["pptx"], ODT: ["odt"],
   SVG: ["svg"], HTML: ["html", "htm"],
   CSS: ["css"], JS: ["js", "mjs"], XML: ["xml"], JSON: ["json"],
   TXT: ["txt", "text", "md", "log", "csv"],
-  MP3: ["mp3"], WAV: ["wav"], OGG: ["ogg"], FLAC: ["flac"], M4A: ["m4a"], AAC: ["aac"],
+  MP3: ["mp3"], WAV: ["wav"], OGG: ["ogg", "opus"], FLAC: ["flac"], M4A: ["m4a"], AAC: ["aac"],
+  MP4: ["mp4", "m4v"], MOV: ["mov"], WEBM: ["webm"], MKV: ["mkv"],
+  GLB: ["glb"], STL: ["stl"],
   ZIP: ["zip"], CBZ: ["cbz"], EPUB: ["epub"],
 };
 
@@ -139,8 +146,9 @@ export default function FormatCatalog() {
     const incoming = Array.from(list);
     if (!incoming.length || !selected) return;
     const requestId = selectionId.current;
-    if (incoming.reduce((size, file) => size + file.size, 0) > 25 * 1024 * 1024) {
-      setError("Files are limited to 25 MB total.");
+    const limit = selected.outputKind === "video" ? VIDEO_MAX : 25 * 1024 * 1024;
+    if (incoming.reduce((size, file) => size + file.size, 0) > limit) {
+      setError(selected.outputKind === "video" ? "Videos are limited to 500 MB." : "Files are limited to 25 MB total.");
       return;
     }
 
@@ -186,7 +194,7 @@ export default function FormatCatalog() {
     <section className="format-catalog panel" id="formats">
       <header className="catalog-heading">
         <h2 className="sub-h">Pick a format</h2>
-        <p>Choose a format to open its settings. Formats the browser cannot encode are greyed out.</p>
+        <p>Choose a format to open its settings. Every format runs locally; heavier codecs download the first time you use them.</p>
       </header>
 
       <div className="format-grid">
@@ -234,6 +242,8 @@ export default function FormatCatalog() {
               initialOpts={
                 selected.id === "PNG" ? { imageFormat: "png" } :
                 selected.id === "JPG" || selected.id === "JPEG" ? { imageFormat: "jpeg" } :
+                selected.id === "AVIF" ? { imageFormat: "avif" } :
+                selected.id === "JXL" ? { imageFormat: "jxl" } :
                 undefined
               }
             />

@@ -13,6 +13,6 @@
     "rootDir": ".",
     "types": ["node"]
   },
-  "include": ["lib/compress.ts", "lib/analyze.ts", "lib/markup.ts", "lib/fontWoff.ts", "tests/**/*.ts"],
+  "include": ["lib/compress.ts", "lib/analyze.ts", "lib/markup.ts", "lib/fontWoff.ts", "lib/stl.ts", "tests/**/*.ts"],
   "exclude": ["node_modules", ".test-dist"]
 }

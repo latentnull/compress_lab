@@ -1,4 +1,4 @@
-import { zlibSync } from "fflate";
+import { unzlibSync, zlibSync } from "fflate";
 import type { ZlibOptions } from "fflate";
 
 /**
@@ -77,4 +77,53 @@ export function sfntToWoff(raw: Uint8Array, level = 9): { woff: Uint8Array; tabl
   });
 
   return { woff: out, tables: numTables, compressedTables };
+}
+
+/**
+ * Unpack a WOFF 1.0 file back into a plain sfnt (TTF/OTF) buffer, so it can be re-encoded as WOFF2.
+ * Tables are inflated where compLength < origLength and laid out on 4-byte boundaries.
+ */
+export function woffToSfnt(woff: Uint8Array): Uint8Array {
+  if (woff.length < 44) throw new Error("Invalid WOFF file (header too short).");
+  const dv = new DataView(woff.buffer, woff.byteOffset, woff.byteLength);
+  if (dv.getUint32(0) !== 0x774f4646) throw new Error("Not a WOFF 1.0 file (missing wOFF signature).");
+  const flavor = dv.getUint32(4);
+  const numTables = dv.getUint16(12);
+  if (woff.length < 44 + numTables * 20) throw new Error("Invalid WOFF file (truncated table directory).");
+  const pad4 = (n: number) => (n + 3) & ~3;
+
+  const tables = Array.from({ length: numTables }, (_, i) => {
+    const b = 44 + i * 20;
+    const tag = dv.getUint32(b), offset = dv.getUint32(b + 4), compLength = dv.getUint32(b + 8);
+    const origLength = dv.getUint32(b + 12), checksum = dv.getUint32(b + 16);
+    if (offset + compLength > woff.length) throw new Error("Invalid WOFF file (table out of bounds).");
+    const stored = woff.subarray(offset, offset + compLength);
+    const data = compLength < origLength ? unzlibSync(stored) : stored;
+    if (data.length !== origLength) throw new Error("Invalid WOFF file (table length mismatch).");
+    return { tag, checksum, data };
+  }).sort((a, b) => a.tag - b.tag); // sfnt directories are sorted by tag
+
+  let size = 12 + numTables * 16;
+  for (const t of tables) size = pad4(size) + t.data.length;
+  const out = new Uint8Array(pad4(size));
+  const ov = new DataView(out.buffer);
+  let es = 0; while ((1 << (es + 1)) <= numTables) es++;
+  const searchRange = (1 << es) * 16;
+  ov.setUint32(0, flavor);
+  ov.setUint16(4, numTables);
+  ov.setUint16(6, searchRange);
+  ov.setUint16(8, es);
+  ov.setUint16(10, numTables * 16 - searchRange);
+
+  let cursor = pad4(12 + numTables * 16);
+  tables.forEach((t, i) => {
+    const b = 12 + i * 16;
+    ov.setUint32(b, t.tag);
+    ov.setUint32(b + 4, t.checksum);
+    ov.setUint32(b + 8, cursor);
+    ov.setUint32(b + 12, t.data.length);
+    out.set(t.data, cursor);
+    cursor = pad4(cursor + t.data.length);
+  });
+  return out;
 }
