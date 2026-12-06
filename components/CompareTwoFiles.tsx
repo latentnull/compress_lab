@@ -36,8 +36,7 @@ export default function CompareTwoFiles({ primary }: { primary: AnalysisPayload 
     <section className="panel">
       <div className="sec-head">
         <div>
-          <p className="sec-label lbl"><b>07d</b> / Side-by-side comparison</p>
-          <h2 className="glitch">Compare against another file</h2>
+          <h2 className="sub-h">Compare against another file</h2>
         </div>
         {secondary && (
           <button type="button" className="chip" onClick={() => setSecondary(null)}>

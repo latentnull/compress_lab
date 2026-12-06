@@ -80,8 +80,7 @@ export default function DecompressInspector({
     <section className="panel" id="decompress">
       <div className="sec-head">
         <div>
-          <p className="sec-label lbl"><b>02b</b> / Decompress &amp; Archive Inspector</p>
-          <h2 className="glitch">Restore or extract</h2>
+          <h2 className="sub-h">Drop a compressed file or archive</h2>
         </div>
         <span className="lbl">Supports .rle · .huf · .lzss · .lzw · .bwt · .deflate · .gz · .zip / .epub / .docx</span>
       </div>

@@ -12,8 +12,7 @@ export default function BwtVisualizer({ bytes }: { bytes: Uint8Array }) {
     <section className="panel">
       <div className="sec-head">
         <div>
-          <p className="sec-label lbl"><b>07c</b> / Block transform pipeline</p>
-          <h2 className="glitch">BWT → MTF → RLE stages</h2>
+          <h2 className="sub-h">BWT → MTF → RLE stages</h2>
         </div>
         <label className="tree-scrub">
           <span className="lbl">Preview slice: {stage.sampleLength} B</span>

@@ -68,8 +68,7 @@ export default function ByteInspector({
     <section className="panel">
       <div className="sec-head">
         <div>
-          <p className="sec-label lbl"><b>06b</b> / Byte inspector</p>
-          <h2 className="glitch">Distribution &amp; Hex / Bitstream</h2>
+          <h2 className="sub-h">Distribution &amp; Hex / Bitstream</h2>
         </div>
         <div className="compare-tabs">
           <button type="button" className={"chip" + (tab === "hist" ? " on" : "")} onClick={() => setTab("hist")}>

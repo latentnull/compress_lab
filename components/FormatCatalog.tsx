@@ -185,9 +185,8 @@ export default function FormatCatalog() {
   return (
     <section className="format-catalog panel" id="formats">
       <header className="catalog-heading">
-        <p className="sec-label lbl"><b>08</b> / Format coverage</p>
-        <h2>Choose a format to compress.</h2>
-        <p>Select a format to open its settings. Unsupported formats are marked unavailable.</p>
+        <h2 className="sub-h">Pick a format</h2>
+        <p>Choose a format to open its settings. Formats the browser cannot encode are greyed out.</p>
       </header>
 
       <div className="format-grid">
@@ -218,7 +217,6 @@ export default function FormatCatalog() {
         <section className="format-workspace" aria-labelledby="format-workspace-title" ref={workspace}>
           <div className="workspace-head">
             <div>
-              <p className="sec-label lbl">Format settings</p>
               <h3 id="format-workspace-title">{selected.id}</h3>
             </div>
             <button type="button" className="chip" onClick={() => { selectionId.current += 1; setSelected(null); setFiles([]); setError(""); }}>

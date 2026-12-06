@@ -39,8 +39,7 @@ export default function LzssVisualizer({
     <section className="panel">
       <div className="sec-head">
         <div>
-          <p className="sec-label lbl"><b>07b</b> / Sliding window</p>
-          <h2 className="glitch">LZSS token stream</h2>
+          <h2 className="sub-h">LZSS token stream</h2>
         </div>
         <span className="lbl">
           First {Math.min(bytes.length, 1200)} bytes · {stats.matches} matches ({stats.matchedBytes} B) · {stats.lits} literals

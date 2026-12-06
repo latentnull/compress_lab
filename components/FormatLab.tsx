@@ -154,8 +154,8 @@ export default function FormatLab({ files, kindOverride, initialOpts }: {
     <section className="panel format-panel" aria-busy={busy}>
       <div className="format-head">
         <div>
-          <p className="sec-label lbl"><b>04</b> / Format-aware · {info.lib}</p>
-          <h2>{info.label}</h2>
+          <h2 className="sub-h">{info.label}</h2>
+          <p className="note">Uses {info.lib}</p>
         </div>
         <span className="lbl" role="status">{busy ? "Updating preview…" : res ? "Live preview" : "Ready"}</span>
       </div>

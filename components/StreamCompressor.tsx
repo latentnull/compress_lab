@@ -140,8 +140,7 @@ export default function StreamCompressor({
     <section className="panel format-panel">
       <div className="format-head">
         <div>
-          <p className="sec-label lbl"><b>02c</b> / Large-file streaming mode (&gt; 25 MB, up to 500 MB)</p>
-          <h2>{file.name} ({fmtBytes(file.size)})</h2>
+          <h2 className="sub-h">{file.name} ({fmtBytes(file.size)})</h2>
         </div>
         <button type="button" className="chip" onClick={onClear}>Clear</button>
       </div>
