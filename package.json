@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "rm -rf .test-dist && tsc -p tsconfig.test.json && node --test .test-dist/tests/compress.test.js",
+    "test": "node -e \"require('fs').rmSync('.test-dist',{recursive:true,force:true})\" && tsc -p tsconfig.test.json && node --test .test-dist/tests/compress.test.js",
     "typecheck": "tsc --noEmit",
     "lint": "next lint"
   },
@@ -14,7 +14,7 @@
     "@breezystack/lamejs": "^1.2.7",
     "csso": "^5.0.5",
     "fflate": "^0.8.3",
-    "next": "14.2.15",
+    "next": "14.2.35",
     "pdf-lib": "^1.17.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -28,7 +28,7 @@
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "eslint": "^8",
-    "eslint-config-next": "^14.2.15",
+    "eslint-config-next": "^14.2.35",
     "prettier": "^3",
     "typescript": "^5.4.5"
   }

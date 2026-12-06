@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 export default function ServiceWorkerReg() {
   const [update, setUpdate] = useState(false);
 
+  // The worker calls skipWaiting() on install, so a plain reload picks up the new version.
   const reload = useCallback(() => {
-    navigator.serviceWorker.controller?.postMessage({ type: "SKIP_WAITING" });
     window.location.reload();
   }, []);
 
@@ -13,10 +13,14 @@ export default function ServiceWorkerReg() {
     if (process.env.NODE_ENV !== "production") return;
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
 
+    // Only an update if an older worker already controlled this page; on a first visit
+    // the newly installed worker also broadcasts UPDATE_AVAILABLE, which we ignore.
+    const hadController = !!navigator.serviceWorker.controller;
+
     navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 
     const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === "UPDATE_AVAILABLE") setUpdate(true);
+      if (event.data?.type === "UPDATE_AVAILABLE" && hadController) setUpdate(true);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);

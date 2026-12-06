@@ -1,4 +1,4 @@
-const CACHE_NAME = "compression-lab-v2";
+const CACHE_NAME = "compression-lab-v3";
 const RUNTIME_CACHE = "compression-lab-runtime-v1";
 const PRECACHE = ["/", "/icon.svg", "/manifest.webmanifest"];
 
@@ -32,7 +32,23 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // App shell: cache-first.
+  // Page navigations: network-first so a new deploy's HTML is picked up; cached shell when offline.
+  if (req.mode === "navigate") {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200 && url.pathname === "/") {
+            const copy = res.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || caches.match("/"))),
+    );
+    return;
+  }
+
+  // Static precached assets (icon, manifest): cache-first.
   if (PRECACHE.includes(url.pathname)) {
     event.respondWith(caches.match(req).then((cached) => cached || fetch(req)));
     return;
