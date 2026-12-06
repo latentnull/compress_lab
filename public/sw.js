@@ -1,6 +1,7 @@
-const CACHE_NAME = "compression-lab-v3";
+const CACHE_NAME = "compression-lab-v4";
 const RUNTIME_CACHE = "compression-lab-runtime-v1";
-const PRECACHE = ["/", "/icon.svg", "/manifest.webmanifest"];
+const PAGES = ["/", "/results", "/visualize", "/formats", "/restore", "/compare"];
+const PRECACHE = [...PAGES, "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -37,19 +38,19 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res && res.status === 200 && url.pathname === "/") {
+          if (res && res.status === 200 && PAGES.includes(url.pathname)) {
             const copy = res.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
+            void caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, copy));
           }
           return res;
         })
-        .catch(() => caches.match(req).then((cached) => cached || caches.match("/"))),
+        .catch(() => caches.match(url.pathname).then((cached) => cached || caches.match("/"))),
     );
     return;
   }
 
   // Static precached assets (icon, manifest): cache-first.
-  if (PRECACHE.includes(url.pathname)) {
+  if (PRECACHE.includes(url.pathname) && !PAGES.includes(url.pathname)) {
     event.respondWith(caches.match(req).then((cached) => cached || fetch(req)));
     return;
   }

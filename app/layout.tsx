@@ -6,6 +6,7 @@ import Loader from "@/components/Loader";
 import Dock from "@/components/Dock";
 import ServiceWorkerReg from "@/components/ServiceWorkerReg";
 import Toast from "@/components/Toast";
+import { LabProvider } from "@/lib/labStore";
 
 const anton = Anton({ weight: "400", subsets: ["latin"], variable: "--font-anton", display: "swap" });
 const inter = Inter({ weight: ["400", "500", "600"], subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -36,8 +37,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ServiceWorkerReg />
         <Loader />
-        <Dock />
-        <div className="frame">{children}</div>
+        <LabProvider>
+          <Dock />
+          <div className="frame">{children}</div>
+          <footer className="foot">
+            <span>File Compression Lab</span>
+            <span>RLE, Huffman, LZSS, LZW, BWT+MTF, Deflate and GZIP. Runs in your browser; files never leave it.</span>
+          </footer>
+        </LabProvider>
         <Toast />
         <CursorField />
       </body>
